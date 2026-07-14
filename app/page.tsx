@@ -1,0 +1,373 @@
+"use client";
+
+import dynamic from "next/dynamic";
+import { ChangeEvent, DragEvent, useMemo, useRef, useState } from "react";
+import {
+  Aperture,
+  Camera,
+  CheckCircle2,
+  ImagePlus,
+  Images,
+  Info,
+  LocateFixed,
+  MapPin,
+  RefreshCcw,
+  Trash2,
+  Upload,
+} from "lucide-react";
+import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip as ChartTooltip, XAxis, YAxis, Bar, BarChart } from "recharts";
+import type { PhotoRecord } from "./TravelMap";
+
+const TravelMap = dynamic(() => import("./TravelMap"), {
+  ssr: false,
+  loading: () => <div className="map-loading"><LocateFixed size={22} /> 地図を準備中</div>,
+});
+
+const samplePhotos: PhotoRecord[] = [
+  {
+    id: "sample-1",
+    name: "Tokyo arrival.jpg",
+    url: "https://images.unsplash.com/photo-1540959733332-eab4deabeeaf?auto=format&fit=crop&w=900&q=82",
+    date: "2026-04-12T09:24:00",
+    lat: 35.6762,
+    lng: 139.6503,
+    place: "東京, 日本",
+    camera: "Nikon Z7 II",
+    maker: "Nikon",
+    lens: "NIKKOR Z 24-70mm f/4 S",
+    focalLength: 35,
+    aperture: 5.6,
+    shutter: "1/640",
+    iso: 100,
+  },
+  {
+    id: "sample-2",
+    name: "Flight to Seoul.jpg",
+    url: "https://images.unsplash.com/photo-1436491865332-7a61a109cc05?auto=format&fit=crop&w=900&q=82",
+    date: "2026-04-14T15:32:00",
+    lat: 37.4602,
+    lng: 126.4407,
+    place: "仁川, 韓国",
+    camera: "Nikon Z7 II",
+    maker: "Nikon",
+    lens: "NIKKOR Z 24-70mm f/4 S",
+    focalLength: 50,
+    aperture: 8,
+    shutter: "1/1600",
+    iso: 400,
+  },
+  {
+    id: "sample-3",
+    name: "Busan coast.jpg",
+    url: "https://images.unsplash.com/photo-1507525428034-b723cf961d3e?auto=format&fit=crop&w=900&q=82",
+    date: "2026-04-17T17:48:00",
+    lat: 35.1587,
+    lng: 129.1604,
+    place: "釜山, 韓国",
+    camera: "Canon EOS R6",
+    maker: "Canon",
+    lens: "RF24-105mm F4 L IS USM",
+    focalLength: 70,
+    aperture: 8,
+    shutter: "1/500",
+    iso: 200,
+  },
+  {
+    id: "sample-4",
+    name: "Taipei evening.jpg",
+    url: "https://images.unsplash.com/photo-1500530855697-b586d89ba3ee?auto=format&fit=crop&w=900&q=82",
+    date: "2026-04-20T18:16:00",
+    lat: 25.033,
+    lng: 121.5654,
+    place: "台北, 台湾",
+    camera: "Sony α7 IV",
+    maker: "Sony",
+    lens: "FE 35mm F1.8",
+    focalLength: 35,
+    aperture: 2.8,
+    shutter: "1/320",
+    iso: 640,
+  },
+  {
+    id: "sample-5",
+    name: "Okinawa return.jpg",
+    url: "https://images.unsplash.com/photo-1476514525535-07fb3b4ae5f1?auto=format&fit=crop&w=900&q=82",
+    date: "2026-04-23T11:05:00",
+    lat: 26.2124,
+    lng: 127.6809,
+    place: "那覇, 日本",
+    camera: "Canon EOS R6",
+    maker: "Canon",
+    lens: "RF24-105mm F4 L IS USM",
+    focalLength: 24,
+    aperture: 7.1,
+    shutter: "1/800",
+    iso: 100,
+  },
+];
+
+const CHART_COLORS = ["#18776a", "#e49a3a", "#3d72a4", "#b85c5c", "#697963"];
+
+function formatDate(value?: string) {
+  if (!value) return "日時情報なし";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return value;
+  return new Intl.DateTimeFormat("ja-JP", {
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+  }).format(date);
+}
+
+function formatExposure(value: unknown) {
+  if (typeof value !== "number" || value <= 0) return undefined;
+  if (value < 1) return `1/${Math.round(1 / value)}`;
+  return `${value}s`;
+}
+
+function getFocalBucket(value?: number) {
+  if (!value) return "不明";
+  if (value < 28) return "24mm前後";
+  if (value < 45) return "35mm前後";
+  if (value < 65) return "50mm前後";
+  if (value < 100) return "85mm前後";
+  return "望遠";
+}
+
+export default function Home() {
+  const [photos, setPhotos] = useState<PhotoRecord[]>(samplePhotos);
+  const [selectedId, setSelectedId] = useState(samplePhotos[1].id);
+  const [isDragging, setIsDragging] = useState(false);
+  const [isParsing, setIsParsing] = useState(false);
+  const [notice, setNotice] = useState("サンプル旅程を表示中");
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  const selected = photos.find((photo) => photo.id === selectedId) ?? photos[0];
+
+  const cameraData = useMemo(() => {
+    const counts = new Map<string, number>();
+    photos.forEach((photo) => counts.set(photo.maker || photo.camera || "不明", (counts.get(photo.maker || photo.camera || "不明") ?? 0) + 1));
+    return [...counts].map(([name, value]) => ({ name, value }));
+  }, [photos]);
+
+  const focalData = useMemo(() => {
+    const order = ["24mm前後", "35mm前後", "50mm前後", "85mm前後", "望遠", "不明"];
+    const counts = new Map<string, number>();
+    photos.forEach((photo) => {
+      const label = getFocalBucket(photo.focalLength);
+      counts.set(label, (counts.get(label) ?? 0) + 1);
+    });
+    return order.filter((name) => counts.has(name)).map((name) => ({ name, value: counts.get(name) ?? 0 }));
+  }, [photos]);
+
+  async function parseFiles(fileList: FileList | File[]) {
+    const files = Array.from(fileList).filter((file) => file.type.startsWith("image/"));
+    if (!files.length) {
+      setNotice("画像ファイルを選択してください");
+      return;
+    }
+
+    setIsParsing(true);
+    setNotice(`${files.length}枚の撮影情報を解析中…`);
+    try {
+      const exifr = await import("exifr");
+      const records = await Promise.all(files.map(async (file, index): Promise<PhotoRecord> => {
+        let meta: Record<string, any> = {};
+        try {
+          meta = await exifr.parse(file, {
+            gps: true,
+            tiff: true,
+            exif: true,
+            translateValues: false,
+            reviveValues: true,
+          }) ?? {};
+        } catch {
+          meta = {};
+        }
+        const dateValue = meta.DateTimeOriginal ?? meta.CreateDate ?? meta.ModifyDate;
+        const date = dateValue instanceof Date ? dateValue.toISOString() : undefined;
+        const lat = typeof meta.latitude === "number" ? meta.latitude : undefined;
+        const lng = typeof meta.longitude === "number" ? meta.longitude : undefined;
+        const model = [meta.Make, meta.Model].filter(Boolean).join(" ").replace(/\s+/g, " ").trim();
+        return {
+          id: `${file.name}-${file.lastModified}-${index}`,
+          name: file.name,
+          url: URL.createObjectURL(file),
+          date,
+          lat,
+          lng,
+          place: lat != null && lng != null ? `${lat.toFixed(3)}°, ${lng.toFixed(3)}°` : "位置情報なし",
+          camera: model || meta.Model || "機材情報なし",
+          maker: meta.Make || "不明",
+          lens: meta.LensModel || meta.Lens || "レンズ情報なし",
+          focalLength: typeof meta.FocalLength === "number" ? meta.FocalLength : undefined,
+          aperture: typeof meta.FNumber === "number" ? meta.FNumber : undefined,
+          shutter: formatExposure(meta.ExposureTime),
+          iso: typeof meta.ISO === "number" ? meta.ISO : undefined,
+        };
+      }));
+      setPhotos(records.sort((a, b) => (a.date ?? "").localeCompare(b.date ?? "")));
+      setSelectedId(records[0].id);
+      const geoCount = records.filter((photo) => photo.lat != null && photo.lng != null).length;
+      setNotice(`${records.length}枚を追加・GPS付き ${geoCount}枚`);
+    } finally {
+      setIsParsing(false);
+    }
+  }
+
+  function handleInput(event: ChangeEvent<HTMLInputElement>) {
+    if (event.target.files) void parseFiles(event.target.files);
+    event.target.value = "";
+  }
+
+  function handleDrop(event: DragEvent<HTMLDivElement>) {
+    event.preventDefault();
+    setIsDragging(false);
+    void parseFiles(event.dataTransfer.files);
+  }
+
+  function removePhoto(id: string) {
+    const next = photos.filter((photo) => photo.id !== id);
+    setPhotos(next);
+    if (selectedId === id) setSelectedId(next[0]?.id ?? "");
+    setNotice(`${next.length}枚を表示中`);
+  }
+
+  function resetSamples() {
+    photos.forEach((photo) => {
+      if (photo.url.startsWith("blob:")) URL.revokeObjectURL(photo.url);
+    });
+    setPhotos(samplePhotos);
+    setSelectedId(samplePhotos[1].id);
+    setNotice("サンプル旅程を表示中");
+  }
+
+  return (
+    <main className="app-shell">
+      <header className="topbar">
+        <div className="brand-mark"><Aperture size={21} /></div>
+        <div className="brand-copy">
+          <strong>EXIF JOURNEY</strong>
+          <span>Travel log portfolio</span>
+        </div>
+        <div className="header-status"><CheckCircle2 size={15} /> {notice}</div>
+        <button className="icon-button" type="button" onClick={resetSamples} title="サンプルに戻す" aria-label="サンプルに戻す">
+          <RefreshCcw size={18} />
+        </button>
+      </header>
+
+      <div className="workspace">
+        <section className="map-region" aria-label="撮影ルート地図">
+          <TravelMap photos={photos} selectedId={selectedId} onSelect={setSelectedId} />
+          <div className="map-summary">
+            <span><MapPin size={15} /> {photos.filter((p) => p.lat != null && p.lng != null).length} locations</span>
+            <span>{photos.length} photos</span>
+          </div>
+        </section>
+
+        <aside className="side-panel">
+          <section className="panel-section upload-section">
+            <div className="section-heading">
+              <div><span className="eyebrow">DATA INPUT</span><h1>写真を読み込む</h1></div>
+              <span className="count-badge">{photos.length}</span>
+            </div>
+            <div
+              className={`drop-zone ${isDragging ? "is-dragging" : ""}`}
+              onDragOver={(event) => { event.preventDefault(); setIsDragging(true); }}
+              onDragLeave={() => setIsDragging(false)}
+              onDrop={handleDrop}
+            >
+              <input ref={inputRef} type="file" accept="image/jpeg,image/tiff,image/heic,image/png" multiple onChange={handleInput} />
+              <ImagePlus size={22} />
+              <div><strong>{isParsing ? "解析しています…" : "画像をドロップ"}</strong><span>JPEG / TIFF / HEIC</span></div>
+              <button type="button" className="primary-button" onClick={() => inputRef.current?.click()} disabled={isParsing}>
+                <Upload size={16} /> 選択
+              </button>
+            </div>
+          </section>
+
+          <section className="panel-section gallery-section">
+            <div className="section-title"><Images size={16} /><h2>写真</h2><span>{photos.length} files</span></div>
+            <div className="thumbnail-strip">
+              {photos.map((photo) => (
+                <button key={photo.id} type="button" className={`thumbnail ${photo.id === selected?.id ? "is-selected" : ""}`} onClick={() => setSelectedId(photo.id)} aria-label={`${photo.name}を選択`}>
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={photo.url} alt="" />
+                  {photo.lat != null && <MapPin size={12} />}
+                </button>
+              ))}
+            </div>
+            {selected && (
+              <div className="selected-summary">
+                <div>
+                  <strong>{selected.place}</strong>
+                  <span>{formatDate(selected.date)} · {selected.focalLength ? `${selected.focalLength}mm` : selected.lens}</span>
+                </div>
+                <button className="icon-button compact" type="button" onClick={() => removePhoto(selected.id)} title="この写真を削除" aria-label="この写真を削除"><Trash2 size={15} /></button>
+              </div>
+            )}
+          </section>
+
+          <section className="panel-section analytics-section">
+            <div className="section-title"><Camera size={16} /><h2>機材と設定</h2></div>
+            <div className="charts-grid">
+              <div className="chart-block">
+                <h3>Camera usage</h3>
+                <div className="chart-wrap">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <PieChart>
+                      <Pie data={cameraData} dataKey="value" nameKey="name" innerRadius={31} outerRadius={53} paddingAngle={2} stroke="none">
+                        {cameraData.map((entry, index) => <Cell key={entry.name} fill={CHART_COLORS[index % CHART_COLORS.length]} />)}
+                      </Pie>
+                      <ChartTooltip contentStyle={{ borderRadius: 4, border: "1px solid #d6ddd9", fontSize: 12 }} />
+                    </PieChart>
+                  </ResponsiveContainer>
+                </div>
+                <div className="legend-row">
+                  {cameraData.slice(0, 3).map((item, index) => <span key={item.name}><i style={{ background: CHART_COLORS[index] }} />{item.name}</span>)}
+                </div>
+              </div>
+              <div className="chart-block">
+                <h3>Focal length</h3>
+                <div className="chart-wrap">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <BarChart data={focalData} margin={{ top: 7, right: 2, left: -28, bottom: 0 }}>
+                      <XAxis dataKey="name" tick={{ fontSize: 9, fill: "#67706c" }} axisLine={false} tickLine={false} />
+                      <YAxis allowDecimals={false} tick={{ fontSize: 9, fill: "#67706c" }} axisLine={false} tickLine={false} />
+                      <ChartTooltip contentStyle={{ borderRadius: 4, border: "1px solid #d6ddd9", fontSize: 12 }} />
+                      <Bar dataKey="value" fill="#3d72a4" radius={[3, 3, 0, 0]} />
+                    </BarChart>
+                  </ResponsiveContainer>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <section className="panel-section timeline-section">
+            <div className="section-title"><Info size={16} /><h2>タイムライン</h2><span>chronological</span></div>
+            <div className="timeline-list">
+              {photos.map((photo, index) => (
+                <button key={photo.id} type="button" className={`timeline-item ${photo.id === selected?.id ? "is-active" : ""}`} onClick={() => setSelectedId(photo.id)}>
+                  <span className="timeline-index">{String(index + 1).padStart(2, "0")}</span>
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={photo.url} alt="" />
+                  <span className="timeline-copy">
+                    <strong>{photo.place}</strong>
+                    <small>{formatDate(photo.date)}</small>
+                  </span>
+                  <span className="timeline-gear">
+                    <strong>{photo.camera}</strong>
+                    <small>{[photo.focalLength && `${photo.focalLength}mm`, photo.aperture && `f/${photo.aperture}`, photo.shutter && `${photo.shutter}s`, photo.iso && `ISO ${photo.iso}`].filter(Boolean).join(" · ") || photo.lens}</small>
+                  </span>
+                </button>
+              ))}
+              {!photos.length && <div className="empty-state"><Camera size={24} /><span>写真を追加すると、ここに旅程が並びます</span></div>}
+            </div>
+          </section>
+        </aside>
+      </div>
+    </main>
+  );
+}
