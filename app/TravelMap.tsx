@@ -102,8 +102,8 @@ function ClusteredPhotoMarkers({ photos, selectedId, onSelect }: { photos: GeoPh
     const details = [representative.camera, representative.focalLength && `${representative.focalLength}mm`].filter(Boolean).join(" · ");
     const markerIcon = divIcon({
       className: "map-photo-icon",
-      iconSize: [172, 132],
-      iconAnchor: [86, 126],
+      iconSize: [172, 166],
+      iconAnchor: [86, 164],
       html: `
         <div class="map-photo-marker${isSelected ? " is-selected" : ""}">
           <div class="map-photo-card">
@@ -116,7 +116,6 @@ function ClusteredPhotoMarkers({ photos, selectedId, onSelect }: { photos: GeoPh
             ${hiddenCount > 0 ? `<b class="cluster-count">+${hiddenCount}</b>` : ""}
           </div>
           <i class="map-photo-stem"></i>
-          <span class="map-sequence">${representative.sequence}</span>
         </div>`,
     });
 
@@ -127,6 +126,7 @@ function ClusteredPhotoMarkers({ photos, selectedId, onSelect }: { photos: GeoPh
         icon={markerIcon}
         title={`${representative.sequence}. ${representative.place}`}
         keyboard
+        zIndexOffset={300}
         eventHandlers={{
           click: () => {
             onSelect(representative.id);
@@ -136,6 +136,30 @@ function ClusteredPhotoMarkers({ photos, selectedId, onSelect }: { photos: GeoPh
             }
           },
         }}
+      />
+    );
+  });
+}
+
+function NumberedLocationMarkers({ photos, selectedId, onSelect }: { photos: GeoPhoto[] } & Pick<TravelMapProps, "selectedId" | "onSelect">) {
+  return photos.map((photo) => {
+    const selected = photo.id === selectedId;
+    const locationIcon = divIcon({
+      className: "map-location-icon",
+      iconSize: [30, 30],
+      iconAnchor: [15, 15],
+      html: `<span class="map-location-marker${selected ? " is-selected" : ""}">${photo.sequence}</span>`,
+    });
+
+    return (
+      <Marker
+        key={`location-${photo.id}`}
+        position={[photo.lat, photo.lng]}
+        icon={locationIcon}
+        title={`${photo.sequence}. ${photo.place}`}
+        keyboard
+        zIndexOffset={900}
+        eventHandlers={{ click: () => onSelect(photo.id) }}
       />
     );
   });
@@ -165,6 +189,7 @@ export default function TravelMap({ photos, selectedId, onSelect }: TravelMapPro
       <MapFitter photos={photos} selectedId={selectedId} />
       {route.length > 1 && <Polyline positions={route} pathOptions={{ color: "#276d75", weight: 2.5, opacity: 0.75, dashArray: "7 7" }} />}
       <ClusteredPhotoMarkers photos={geoPhotos} selectedId={selectedId} onSelect={onSelect} />
+      <NumberedLocationMarkers photos={geoPhotos} selectedId={selectedId} onSelect={onSelect} />
     </MapContainer>
   );
 }
