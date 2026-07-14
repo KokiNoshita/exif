@@ -16,6 +16,7 @@ import {
   Upload,
 } from "lucide-react";
 import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip as ChartTooltip, XAxis, YAxis, Bar, BarChart } from "recharts";
+import PhotoViewer from "./PhotoViewer";
 import type { PhotoRecord } from "./TravelMap";
 
 const TravelMap = dynamic(() => import("./TravelMap"), {
@@ -27,11 +28,11 @@ const samplePhotos: PhotoRecord[] = [
   {
     id: "sample-1",
     name: "Tokyo arrival.jpg",
-    url: "https://images.unsplash.com/photo-1540959733332-eab4deabeeaf?auto=format&fit=crop&w=900&q=82",
+    url: "https://images.unsplash.com/photo-1540959733332-eab4deabeeaf?auto=format&fit=crop&w=1800&q=88",
     date: "2026-04-12T09:24:00",
     lat: 35.6762,
     lng: 139.6503,
-    place: "東京, 日本",
+    place: "日本・東京都",
     camera: "Nikon Z7 II",
     maker: "Nikon",
     lens: "NIKKOR Z 24-70mm f/4 S",
@@ -43,11 +44,11 @@ const samplePhotos: PhotoRecord[] = [
   {
     id: "sample-2",
     name: "Flight to Seoul.jpg",
-    url: "https://images.unsplash.com/photo-1436491865332-7a61a109cc05?auto=format&fit=crop&w=900&q=82",
+    url: "https://images.unsplash.com/photo-1436491865332-7a61a109cc05?auto=format&fit=crop&w=1800&q=88",
     date: "2026-04-14T15:32:00",
     lat: 37.4602,
     lng: 126.4407,
-    place: "仁川, 韓国",
+    place: "韓国・仁川広域市",
     camera: "Nikon Z7 II",
     maker: "Nikon",
     lens: "NIKKOR Z 24-70mm f/4 S",
@@ -59,11 +60,11 @@ const samplePhotos: PhotoRecord[] = [
   {
     id: "sample-3",
     name: "Busan coast.jpg",
-    url: "https://images.unsplash.com/photo-1507525428034-b723cf961d3e?auto=format&fit=crop&w=900&q=82",
+    url: "https://images.unsplash.com/photo-1507525428034-b723cf961d3e?auto=format&fit=crop&w=1800&q=88",
     date: "2026-04-17T17:48:00",
     lat: 35.1587,
     lng: 129.1604,
-    place: "釜山, 韓国",
+    place: "韓国・釜山広域市",
     camera: "Canon EOS R6",
     maker: "Canon",
     lens: "RF24-105mm F4 L IS USM",
@@ -75,11 +76,11 @@ const samplePhotos: PhotoRecord[] = [
   {
     id: "sample-4",
     name: "Taipei evening.jpg",
-    url: "https://images.unsplash.com/photo-1500530855697-b586d89ba3ee?auto=format&fit=crop&w=900&q=82",
+    url: "https://images.unsplash.com/photo-1500530855697-b586d89ba3ee?auto=format&fit=crop&w=1800&q=88",
     date: "2026-04-20T18:16:00",
     lat: 25.033,
     lng: 121.5654,
-    place: "台北, 台湾",
+    place: "台湾・台北市",
     camera: "Sony α7 IV",
     maker: "Sony",
     lens: "FE 35mm F1.8",
@@ -91,11 +92,11 @@ const samplePhotos: PhotoRecord[] = [
   {
     id: "sample-5",
     name: "Okinawa return.jpg",
-    url: "https://images.unsplash.com/photo-1476514525535-07fb3b4ae5f1?auto=format&fit=crop&w=900&q=82",
+    url: "https://images.unsplash.com/photo-1476514525535-07fb3b4ae5f1?auto=format&fit=crop&w=1800&q=88",
     date: "2026-04-23T11:05:00",
     lat: 26.2124,
     lng: 127.6809,
-    place: "那覇, 日本",
+    place: "日本・沖縄県",
     camera: "Canon EOS R6",
     maker: "Canon",
     lens: "RF24-105mm F4 L IS USM",
@@ -107,6 +108,90 @@ const samplePhotos: PhotoRecord[] = [
 ];
 
 const CHART_COLORS = ["#18776a", "#e49a3a", "#3d72a4", "#b85c5c", "#697963"];
+const GEOCODE_CACHE_KEY = "exif-journey-place-cache-v1";
+const placeMemoryCache = new Map<string, string>();
+let geocodeQueue: Promise<void> = Promise.resolve();
+let lastGeocodeRequestAt = 0;
+
+type ReverseGeocodeResponse = {
+  display_name?: string;
+  address?: Record<string, string>;
+};
+
+function coordinateKey(lat: number, lng: number) {
+  return `${lat.toFixed(4)},${lng.toFixed(4)}`;
+}
+
+function getCachedPlace(key: string) {
+  if (placeMemoryCache.has(key)) return placeMemoryCache.get(key);
+  try {
+    const stored = JSON.parse(localStorage.getItem(GEOCODE_CACHE_KEY) ?? "{}") as Record<string, string>;
+    if (stored[key]) {
+      placeMemoryCache.set(key, stored[key]);
+      return stored[key];
+    }
+  } catch {
+    // A damaged browser cache should not prevent photo import.
+  }
+  return undefined;
+}
+
+function storePlace(key: string, place: string) {
+  placeMemoryCache.set(key, place);
+  try {
+    const stored = JSON.parse(localStorage.getItem(GEOCODE_CACHE_KEY) ?? "{}") as Record<string, string>;
+    stored[key] = place;
+    localStorage.setItem(GEOCODE_CACHE_KEY, JSON.stringify(stored));
+  } catch {
+    // Memory caching is enough when browser storage is unavailable.
+  }
+}
+
+function formatPlaceName(data: ReverseGeocodeResponse) {
+  const address = data.address ?? {};
+  const country = address.country;
+  const region = address.state
+    ?? address.province
+    ?? address.city
+    ?? address.municipality
+    ?? address.county
+    ?? address.town
+    ?? address.village;
+  if (country && region && country !== region) return `${country}・${region}`;
+  return country ?? region ?? data.display_name?.split(",").slice(0, 2).join("・") ?? "地名を取得できません";
+}
+
+async function reverseGeocode(lat: number, lng: number) {
+  const key = coordinateKey(lat, lng);
+  const cached = getCachedPlace(key);
+  if (cached) return cached;
+
+  let resolvePlace!: (value: string) => void;
+  const result = new Promise<string>((resolve) => { resolvePlace = resolve; });
+  geocodeQueue = geocodeQueue.then(async () => {
+    const waitTime = Math.max(0, 1100 - (Date.now() - lastGeocodeRequestAt));
+    if (waitTime > 0) await new Promise((resolve) => window.setTimeout(resolve, waitTime));
+    lastGeocodeRequestAt = Date.now();
+    try {
+      const params = new URLSearchParams({
+        format: "jsonv2",
+        lat: String(lat),
+        lon: String(lng),
+        zoom: "5",
+        addressdetails: "1",
+        "accept-language": "ja",
+      });
+      const response = await fetch(`https://nominatim.openstreetmap.org/reverse?${params.toString()}`);
+      if (!response.ok) throw new Error("Reverse geocoding failed");
+      const place = formatPlaceName(await response.json() as ReverseGeocodeResponse);
+      storePlace(key, place);
+      resolvePlace(place);
+    } catch {
+      resolvePlace("地名を取得できません");
+    }
+  });
+  return result;
+}
 
 function formatDate(value?: string) {
   if (!value) return "日時情報なし";
@@ -142,9 +227,12 @@ export default function Home() {
   const [isDragging, setIsDragging] = useState(false);
   const [isParsing, setIsParsing] = useState(false);
   const [notice, setNotice] = useState("サンプル旅程を表示中");
+  const [viewerPhotoId, setViewerPhotoId] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const geocodeBatchRef = useRef(0);
 
   const selected = photos.find((photo) => photo.id === selectedId) ?? photos[0];
+  const viewerPhoto = photos.find((photo) => photo.id === viewerPhotoId);
 
   const cameraData = useMemo(() => {
     const counts = new Map<string, number>();
@@ -162,6 +250,19 @@ export default function Home() {
     return order.filter((name) => counts.has(name)).map((name) => ({ name, value: counts.get(name) ?? 0 }));
   }, [photos]);
 
+  async function enrichPhotoPlaces(records: PhotoRecord[], batchId: number) {
+    const geoRecords = records.filter((photo): photo is PhotoRecord & { lat: number; lng: number } => photo.lat != null && photo.lng != null);
+    for (let index = 0; index < geoRecords.length; index += 1) {
+      const photo = geoRecords[index];
+      if (geocodeBatchRef.current !== batchId) return;
+      setNotice(`地名を確認中 ${index + 1}/${geoRecords.length}`);
+      const place = await reverseGeocode(photo.lat, photo.lng);
+      if (geocodeBatchRef.current !== batchId) return;
+      setPhotos((current) => current.map((item) => item.id === photo.id ? { ...item, place } : item));
+    }
+    if (geocodeBatchRef.current === batchId) setNotice(`${records.length}枚の旅程を表示中`);
+  }
+
   async function parseFiles(fileList: FileList | File[]) {
     const files = Array.from(fileList).filter((file) => file.type.startsWith("image/"));
     if (!files.length) {
@@ -170,6 +271,8 @@ export default function Home() {
     }
 
     setIsParsing(true);
+    const batchId = geocodeBatchRef.current + 1;
+    geocodeBatchRef.current = batchId;
     setNotice(`${files.length}枚の撮影情報を解析中…`);
     try {
       const exifr = await import("exifr");
@@ -198,7 +301,7 @@ export default function Home() {
           date,
           lat,
           lng,
-          place: lat != null && lng != null ? `${lat.toFixed(3)}°, ${lng.toFixed(3)}°` : "位置情報なし",
+          place: lat != null && lng != null ? "地名を確認中…" : "位置情報なし",
           camera: model || meta.Model || "機材情報なし",
           maker: meta.Make || "不明",
           lens: meta.LensModel || meta.Lens || "レンズ情報なし",
@@ -208,10 +311,13 @@ export default function Home() {
           iso: typeof meta.ISO === "number" ? meta.ISO : undefined,
         };
       }));
-      setPhotos(records.sort((a, b) => (a.date ?? "").localeCompare(b.date ?? "")));
-      setSelectedId(records[0].id);
-      const geoCount = records.filter((photo) => photo.lat != null && photo.lng != null).length;
+      const sortedRecords = records.sort((a, b) => (a.date ?? "").localeCompare(b.date ?? ""));
+      setPhotos(sortedRecords);
+      setSelectedId(sortedRecords[0].id);
+      setViewerPhotoId(null);
+      const geoCount = sortedRecords.filter((photo) => photo.lat != null && photo.lng != null).length;
       setNotice(`${records.length}枚を追加・GPS付き ${geoCount}枚`);
+      if (geoCount > 0) void enrichPhotoPlaces(sortedRecords, batchId);
     } finally {
       setIsParsing(false);
     }
@@ -232,15 +338,18 @@ export default function Home() {
     const next = photos.filter((photo) => photo.id !== id);
     setPhotos(next);
     if (selectedId === id) setSelectedId(next[0]?.id ?? "");
+    if (viewerPhotoId === id) setViewerPhotoId(null);
     setNotice(`${next.length}枚を表示中`);
   }
 
   function resetSamples() {
+    geocodeBatchRef.current += 1;
     photos.forEach((photo) => {
       if (photo.url.startsWith("blob:")) URL.revokeObjectURL(photo.url);
     });
     setPhotos(samplePhotos);
     setSelectedId(samplePhotos[1].id);
+    setViewerPhotoId(null);
     setNotice("サンプル旅程を表示中");
   }
 
@@ -260,10 +369,11 @@ export default function Home() {
 
       <div className="workspace">
         <section className="map-region" aria-label="撮影ルート地図">
-          <TravelMap photos={photos} selectedId={selectedId} onSelect={setSelectedId} />
+          <TravelMap photos={photos} selectedId={selectedId} onSelect={setSelectedId} onOpenPhoto={setViewerPhotoId} />
           <div className="map-summary">
             <span><MapPin size={15} /> {photos.filter((p) => p.lat != null && p.lng != null).length} locations</span>
             <span>{photos.length} photos</span>
+            <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">地名 © OpenStreetMap</a>
           </div>
         </section>
 
@@ -292,7 +402,7 @@ export default function Home() {
             <div className="section-title"><Images size={16} /><h2>写真</h2><span>{photos.length} files</span></div>
             <div className="thumbnail-strip">
               {photos.map((photo) => (
-                <button key={photo.id} type="button" className={`thumbnail ${photo.id === selected?.id ? "is-selected" : ""}`} onClick={() => setSelectedId(photo.id)} aria-label={`${photo.name}を選択`}>
+                <button key={photo.id} type="button" className={`thumbnail ${photo.id === selected?.id ? "is-selected" : ""}`} onClick={() => setSelectedId(photo.id)} onDoubleClick={() => setViewerPhotoId(photo.id)} aria-label={`${photo.name}を選択`}>
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img src={photo.url} alt="" />
                   {photo.lat != null && <MapPin size={12} />}
@@ -368,6 +478,7 @@ export default function Home() {
           </section>
         </aside>
       </div>
+      {viewerPhoto && <PhotoViewer photo={viewerPhoto} onClose={() => setViewerPhotoId(null)} />}
     </main>
   );
 }

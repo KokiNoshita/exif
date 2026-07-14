@@ -1,6 +1,6 @@
 "use client";
 
-import { divIcon, LatLngBoundsExpression } from "leaflet";
+import { divIcon } from "leaflet";
 import { useEffect, useMemo, useState } from "react";
 import { LayersControl, MapContainer, Marker, Polyline, TileLayer, useMap, useMapEvents } from "react-leaflet";
 
@@ -25,6 +25,7 @@ type TravelMapProps = {
   photos: PhotoRecord[];
   selectedId: string;
   onSelect: (id: string) => void;
+  onOpenPhoto: (id: string) => void;
 };
 
 type GeoPhoto = PhotoRecord & { lat: number; lng: number; sequence: number };
@@ -65,7 +66,7 @@ function MapFitter({ photos, selectedId }: Pick<TravelMapProps, "photos" | "sele
   return null;
 }
 
-function ClusteredPhotoMarkers({ photos, selectedId, onSelect }: { photos: GeoPhoto[] } & Pick<TravelMapProps, "selectedId" | "onSelect">) {
+function ClusteredPhotoMarkers({ photos, selectedId, onSelect, onOpenPhoto }: { photos: GeoPhoto[] } & Pick<TravelMapProps, "selectedId" | "onSelect" | "onOpenPhoto">) {
   const map = useMap();
   const [viewRevision, setViewRevision] = useState(0);
 
@@ -130,10 +131,7 @@ function ClusteredPhotoMarkers({ photos, selectedId, onSelect }: { photos: GeoPh
         eventHandlers={{
           click: () => {
             onSelect(representative.id);
-            if (cluster.photos.length > 1) {
-              const bounds = cluster.photos.map((photo) => [photo.lat, photo.lng]) as LatLngBoundsExpression;
-              map.fitBounds(bounds, { padding: [110, 110], maxZoom: Math.min(map.getZoom() + 3, 15), animate: true });
-            }
+            onOpenPhoto(representative.id);
           },
         }}
       />
@@ -165,7 +163,7 @@ function NumberedLocationMarkers({ photos, selectedId, onSelect }: { photos: Geo
   });
 }
 
-export default function TravelMap({ photos, selectedId, onSelect }: TravelMapProps) {
+export default function TravelMap({ photos, selectedId, onSelect, onOpenPhoto }: TravelMapProps) {
   const geoPhotos: GeoPhoto[] = photos.flatMap((photo, index) => photo.lat != null && photo.lng != null ? [{ ...photo, lat: photo.lat, lng: photo.lng, sequence: index + 1 }] : []);
   const route = geoPhotos.map((photo) => [photo.lat, photo.lng] as [number, number]);
 
@@ -188,7 +186,7 @@ export default function TravelMap({ photos, selectedId, onSelect }: TravelMapPro
       </LayersControl>
       <MapFitter photos={photos} selectedId={selectedId} />
       {route.length > 1 && <Polyline positions={route} pathOptions={{ color: "#276d75", weight: 2.5, opacity: 0.75, dashArray: "7 7" }} />}
-      <ClusteredPhotoMarkers photos={geoPhotos} selectedId={selectedId} onSelect={onSelect} />
+      <ClusteredPhotoMarkers photos={geoPhotos} selectedId={selectedId} onSelect={onSelect} onOpenPhoto={onOpenPhoto} />
       <NumberedLocationMarkers photos={geoPhotos} selectedId={selectedId} onSelect={onSelect} />
     </MapContainer>
   );
