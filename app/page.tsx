@@ -12,6 +12,7 @@ import {
   Info,
   LocateFixed,
   ListChecks,
+  PanelsTopLeft,
   MapPin,
   RefreshCcw,
   Trash2,
@@ -19,6 +20,7 @@ import {
 } from "lucide-react";
 import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip as ChartTooltip, XAxis, YAxis, Bar, BarChart } from "recharts";
 import PhotoViewer from "./PhotoViewer";
+import AlbumExporter from "./AlbumExporter";
 import type { PhotoRecord } from "./TravelMap";
 
 const TravelMap = dynamic(() => import("./TravelMap"), {
@@ -118,6 +120,22 @@ let lastGeocodeRequestAt = 0;
 type ReverseGeocodeResponse = {
   display_name?: string;
   address?: Record<string, string>;
+};
+
+type ExifMetadata = {
+  DateTimeOriginal?: Date;
+  CreateDate?: Date;
+  ModifyDate?: Date;
+  latitude?: number;
+  longitude?: number;
+  Make?: string;
+  Model?: string;
+  LensModel?: string;
+  Lens?: string;
+  FocalLength?: number;
+  FNumber?: number;
+  ExposureTime?: number;
+  ISO?: number;
 };
 
 function coordinateKey(lat: number, lng: number) {
@@ -247,6 +265,7 @@ export default function Home() {
   const [viewerPhotoId, setViewerPhotoId] = useState<string | null>(null);
   const [visiblePhotoIds, setVisiblePhotoIds] = useState<Set<string>>(() => new Set(samplePhotos.map((photo) => photo.id)));
   const [mapDate, setMapDate] = useState("");
+  const [isAlbumOpen, setIsAlbumOpen] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const geocodeBatchRef = useRef(0);
 
@@ -263,6 +282,7 @@ export default function Home() {
       .map(([value, count]) => ({ value, count, label: formatDateOption(value) }));
   }, [photos]);
   const visibleLocationCount = photos.filter((photo) => photo.lat != null && photo.lng != null && visiblePhotoIds.has(photo.id)).length;
+  const albumPhotos = photos.filter((photo) => visiblePhotoIds.has(photo.id));
 
   const cameraData = useMemo(() => {
     const counts = new Map<string, number>();
@@ -307,7 +327,7 @@ export default function Home() {
     try {
       const exifr = await import("exifr");
       const records = await Promise.all(files.map(async (file, index): Promise<PhotoRecord> => {
-        let meta: Record<string, any> = {};
+        let meta: ExifMetadata = {};
         try {
           meta = await exifr.parse(file, {
             gps: true,
@@ -315,7 +335,7 @@ export default function Home() {
             exif: true,
             translateValues: false,
             reviveValues: true,
-          }) ?? {};
+          }) as ExifMetadata ?? {};
         } catch {
           meta = {};
         }
@@ -432,6 +452,9 @@ export default function Home() {
           <span>Travel log portfolio</span>
         </div>
         <div className="header-status"><CheckCircle2 size={15} /> {notice}</div>
+        <button className="album-open-button" type="button" onClick={() => setIsAlbumOpen(true)} disabled={!albumPhotos.length} title="選択中の写真でアルバムを作成">
+          <PanelsTopLeft size={17} /> アルバム
+        </button>
         <button className="icon-button" type="button" onClick={resetSamples} title="サンプルに戻す" aria-label="サンプルに戻す">
           <RefreshCcw size={18} />
         </button>
@@ -579,6 +602,7 @@ export default function Home() {
         </aside>
       </div>
       {viewerPhoto && <PhotoViewer photo={viewerPhoto} onClose={() => setViewerPhotoId(null)} />}
+      {isAlbumOpen && <AlbumExporter photos={albumPhotos} onClose={() => setIsAlbumOpen(false)} />}
     </main>
   );
 }
