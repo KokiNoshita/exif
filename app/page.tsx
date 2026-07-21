@@ -4,12 +4,14 @@ import dynamic from "next/dynamic";
 import { ChangeEvent, DragEvent, useMemo, useRef, useState } from "react";
 import {
   Aperture,
+  CalendarDays,
   Camera,
   CheckCircle2,
   ImagePlus,
   Images,
   Info,
   LocateFixed,
+  ListChecks,
   MapPin,
   RefreshCcw,
   Trash2,
@@ -206,6 +208,16 @@ function formatDate(value?: string) {
   }).format(date);
 }
 
+function formatDateKey(value?: string) {
+  if (!value) return undefined;
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return undefined;
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
 function formatExposure(value: unknown) {
   if (typeof value !== "number" || value <= 0) return undefined;
   if (value < 1) return `1/${Math.round(1 / value)}`;
@@ -228,11 +240,15 @@ export default function Home() {
   const [isParsing, setIsParsing] = useState(false);
   const [notice, setNotice] = useState("サンプル旅程を表示中");
   const [viewerPhotoId, setViewerPhotoId] = useState<string | null>(null);
+  const [visiblePhotoIds, setVisiblePhotoIds] = useState<Set<string>>(() => new Set(samplePhotos.map((photo) => photo.id)));
+  const [mapDate, setMapDate] = useState("");
   const inputRef = useRef<HTMLInputElement>(null);
   const geocodeBatchRef = useRef(0);
 
   const selected = photos.find((photo) => photo.id === selectedId) ?? photos[0];
   const viewerPhoto = photos.find((photo) => photo.id === viewerPhotoId);
+  const datedPhotoKeys = useMemo(() => photos.map((photo) => formatDateKey(photo.date)).filter((value): value is string => Boolean(value)).sort(), [photos]);
+  const visibleLocationCount = photos.filter((photo) => photo.lat != null && photo.lng != null && visiblePhotoIds.has(photo.id)).length;
 
   const cameraData = useMemo(() => {
     const counts = new Map<string, number>();
@@ -315,6 +331,8 @@ export default function Home() {
       setPhotos(sortedRecords);
       setSelectedId(sortedRecords[0].id);
       setViewerPhotoId(null);
+      setVisiblePhotoIds(new Set(sortedRecords.filter((photo) => photo.lat != null && photo.lng != null).map((photo) => photo.id)));
+      setMapDate("");
       const geoCount = sortedRecords.filter((photo) => photo.lat != null && photo.lng != null).length;
       setNotice(`${records.length}枚を追加・GPS付き ${geoCount}枚`);
       if (geoCount > 0) void enrichPhotoPlaces(sortedRecords, batchId);
@@ -339,6 +357,11 @@ export default function Home() {
     setPhotos(next);
     if (selectedId === id) setSelectedId(next[0]?.id ?? "");
     if (viewerPhotoId === id) setViewerPhotoId(null);
+    setVisiblePhotoIds((current) => {
+      const nextIds = new Set(current);
+      nextIds.delete(id);
+      return nextIds;
+    });
     setNotice(`${next.length}枚を表示中`);
   }
 
@@ -350,7 +373,34 @@ export default function Home() {
     setPhotos(samplePhotos);
     setSelectedId(samplePhotos[1].id);
     setViewerPhotoId(null);
+    setVisiblePhotoIds(new Set(samplePhotos.map((photo) => photo.id)));
+    setMapDate("");
     setNotice("サンプル旅程を表示中");
+  }
+
+  function setPhotoMapVisibility(photo: PhotoRecord, visible: boolean) {
+    if (photo.lat == null || photo.lng == null) return;
+    setMapDate("");
+    setVisiblePhotoIds((current) => {
+      const nextIds = new Set(current);
+      if (visible) nextIds.add(photo.id);
+      else nextIds.delete(photo.id);
+      return nextIds;
+    });
+  }
+
+  function filterMapByDate(date: string) {
+    setMapDate(date);
+    if (!date) {
+      setVisiblePhotoIds(new Set(photos.filter((photo) => photo.lat != null && photo.lng != null).map((photo) => photo.id)));
+      return;
+    }
+    setVisiblePhotoIds(new Set(photos.filter((photo) => photo.lat != null && photo.lng != null && formatDateKey(photo.date) === date).map((photo) => photo.id)));
+  }
+
+  function showAllPhotosOnMap() {
+    setMapDate("");
+    setVisiblePhotoIds(new Set(photos.filter((photo) => photo.lat != null && photo.lng != null).map((photo) => photo.id)));
   }
 
   return (
@@ -369,9 +419,9 @@ export default function Home() {
 
       <div className="workspace">
         <section className="map-region" aria-label="撮影ルート地図">
-          <TravelMap photos={photos} selectedId={selectedId} onSelect={setSelectedId} onOpenPhoto={setViewerPhotoId} />
+          <TravelMap photos={photos} visiblePhotoIds={[...visiblePhotoIds]} selectedId={selectedId} onSelect={setSelectedId} onOpenPhoto={setViewerPhotoId} />
           <div className="map-summary">
-            <span><MapPin size={15} /> {photos.filter((p) => p.lat != null && p.lng != null).length} locations</span>
+            <span><MapPin size={15} /> {visibleLocationCount} locations</span>
             <span>{photos.length} photos</span>
             <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">地名 © OpenStreetMap</a>
           </div>
@@ -456,22 +506,50 @@ export default function Home() {
           </section>
 
           <section className="panel-section timeline-section">
-            <div className="section-title"><Info size={16} /><h2>タイムライン</h2><span>chronological</span></div>
+            <div className="section-title"><Info size={16} /><h2>タイムライン</h2><span>{visibleLocationCount}/{photos.filter((photo) => photo.lat != null && photo.lng != null).length} on map</span></div>
+            <div className="map-date-filter">
+              <label className="date-input-wrap">
+                <CalendarDays size={15} />
+                <input
+                  type="date"
+                  value={mapDate}
+                  min={datedPhotoKeys[0]}
+                  max={datedPhotoKeys[datedPhotoKeys.length - 1]}
+                  onChange={(event) => filterMapByDate(event.target.value)}
+                  disabled={!datedPhotoKeys.length}
+                  aria-label="地図に表示する撮影日"
+                />
+              </label>
+              <button type="button" className="show-all-button" onClick={showAllPhotosOnMap} title="すべての写真を地図に表示">
+                <ListChecks size={15} /> すべて表示
+              </button>
+            </div>
             <div className="timeline-list">
               {photos.map((photo, index) => (
-                <button key={photo.id} type="button" className={`timeline-item ${photo.id === selected?.id ? "is-active" : ""}`} onClick={() => setSelectedId(photo.id)}>
-                  <span className="timeline-index">{String(index + 1).padStart(2, "0")}</span>
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={photo.url} alt="" />
-                  <span className="timeline-copy">
-                    <strong>{photo.place}</strong>
-                    <small>{formatDate(photo.date)}</small>
-                  </span>
-                  <span className="timeline-gear">
-                    <strong>{photo.camera}</strong>
-                    <small>{[photo.focalLength && `${photo.focalLength}mm`, photo.aperture && `f/${photo.aperture}`, photo.shutter && `${photo.shutter}s`, photo.iso && `ISO ${photo.iso}`].filter(Boolean).join(" · ") || photo.lens}</small>
-                  </span>
-                </button>
+                <div key={photo.id} className={`timeline-item ${photo.id === selected?.id ? "is-active" : ""} ${visiblePhotoIds.has(photo.id) ? "" : "is-map-hidden"}`}>
+                  <button type="button" className="timeline-select" onClick={() => setSelectedId(photo.id)}>
+                    <span className="timeline-index">{String(index + 1).padStart(2, "0")}</span>
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src={photo.url} alt="" />
+                    <span className="timeline-copy">
+                      <strong>{photo.place}</strong>
+                      <small>{formatDate(photo.date)}</small>
+                    </span>
+                    <span className="timeline-gear">
+                      <strong>{photo.camera}</strong>
+                      <small>{[photo.focalLength && `${photo.focalLength}mm`, photo.aperture && `f/${photo.aperture}`, photo.shutter && `${photo.shutter}s`, photo.iso && `ISO ${photo.iso}`].filter(Boolean).join(" · ") || photo.lens}</small>
+                    </span>
+                  </button>
+                  <label className="map-visibility-check" title={photo.lat == null || photo.lng == null ? "位置情報がないため地図に表示できません" : "地図への表示を切り替え"}>
+                    <input
+                      type="checkbox"
+                      checked={visiblePhotoIds.has(photo.id)}
+                      disabled={photo.lat == null || photo.lng == null}
+                      onChange={(event) => setPhotoMapVisibility(photo, event.target.checked)}
+                      aria-label={`${photo.name}を地図に表示`}
+                    />
+                  </label>
+                </div>
               ))}
               {!photos.length && <div className="empty-state"><Camera size={24} /><span>写真を追加すると、ここに旅程が並びます</span></div>}
             </div>

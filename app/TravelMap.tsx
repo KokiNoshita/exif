@@ -23,6 +23,7 @@ export type PhotoRecord = {
 
 type TravelMapProps = {
   photos: PhotoRecord[];
+  visiblePhotoIds: string[];
   selectedId: string;
   onSelect: (id: string) => void;
   onOpenPhoto: (id: string) => void;
@@ -163,8 +164,9 @@ function NumberedLocationMarkers({ photos, selectedId, onSelect }: { photos: Geo
   });
 }
 
-export default function TravelMap({ photos, selectedId, onSelect, onOpenPhoto }: TravelMapProps) {
-  const geoPhotos: GeoPhoto[] = photos.flatMap((photo, index) => photo.lat != null && photo.lng != null ? [{ ...photo, lat: photo.lat, lng: photo.lng, sequence: index + 1 }] : []);
+export default function TravelMap({ photos, visiblePhotoIds, selectedId, onSelect, onOpenPhoto }: TravelMapProps) {
+  const visibleSet = new Set(visiblePhotoIds);
+  const geoPhotos: GeoPhoto[] = photos.flatMap((photo, index) => photo.lat != null && photo.lng != null && visibleSet.has(photo.id) ? [{ ...photo, lat: photo.lat, lng: photo.lng, sequence: index + 1 }] : []);
   const route = geoPhotos.map((photo) => [photo.lat, photo.lng] as [number, number]);
 
   return (

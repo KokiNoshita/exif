@@ -122,16 +122,28 @@ h1, h2, h3, p { margin: 0; letter-spacing: 0; }
 .legend-row span { display: flex; align-items: center; gap: 4px; max-width: 90px; overflow: hidden; color: var(--muted); font-size: 8px; text-overflow: ellipsis; white-space: nowrap; }
 .legend-row i { width: 6px; height: 6px; flex: 0 0 6px; border-radius: 1px; }
 
+.map-date-filter { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; margin: -2px 0 10px; }
+.date-input-wrap { height: 36px; min-width: 0; display: flex; align-items: center; gap: 7px; padding: 0 9px; border: 1px solid var(--line); background: #f8faf8; border-radius: 4px; }
+.date-input-wrap svg { flex: 0 0 auto; color: var(--green); }
+.date-input-wrap input { width: 100%; min-width: 0; border: 0; outline: 0; color: var(--ink); background: transparent; font-size: 11px; }
+.date-input-wrap input:disabled { color: var(--muted); }
+.show-all-button { height: 36px; display: flex; align-items: center; gap: 6px; padding: 0 10px; border: 1px solid var(--line); color: var(--green-dark); background: white; border-radius: 4px; font-size: 10px; font-weight: 700; cursor: pointer; }
+.show-all-button:hover { border-color: var(--green); background: #f1f8f6; }
 .timeline-list { display: flex; flex-direction: column; }
-.timeline-item { width: 100%; min-height: 54px; display: grid; grid-template-columns: 28px 48px minmax(0, .9fr) minmax(0, 1.25fr); align-items: center; gap: 8px; padding: 6px 4px; border: 0; border-top: 1px solid #edf0ee; background: transparent; text-align: left; cursor: pointer; }
+.timeline-item { width: 100%; min-height: 54px; display: grid; grid-template-columns: minmax(0, 1fr) 38px; align-items: stretch; border-top: 1px solid #edf0ee; background: transparent; }
 .timeline-item:first-child { border-top: 0; }
 .timeline-item:hover, .timeline-item.is-active { background: #f2f7f5; }
 .timeline-item.is-active { box-shadow: inset 3px 0 0 var(--amber); }
+.timeline-select { min-width: 0; display: grid; grid-template-columns: 28px 48px minmax(0, .9fr) minmax(0, 1.25fr); align-items: center; gap: 8px; padding: 6px 4px; border: 0; background: transparent; text-align: left; cursor: pointer; }
+.timeline-item.is-map-hidden .timeline-select { opacity: .5; }
 .timeline-index { color: #8a948f; font: 600 9px var(--font-geist-mono); text-align: center; }
-.timeline-item img { width: 48px; height: 38px; object-fit: cover; border-radius: 3px; }
+.timeline-select img { width: 48px; height: 38px; object-fit: cover; border-radius: 3px; }
 .timeline-copy, .timeline-gear { min-width: 0; display: flex; flex-direction: column; gap: 3px; }
 .timeline-copy strong, .timeline-gear strong { overflow: hidden; font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }
 .timeline-copy small, .timeline-gear small { overflow: hidden; color: var(--muted); font-size: 8px; text-overflow: ellipsis; white-space: nowrap; }
+.map-visibility-check { display: grid; place-items: center; border-left: 1px solid #edf0ee; cursor: pointer; }
+.map-visibility-check input { width: 17px; height: 17px; margin: 0; accent-color: var(--green); cursor: pointer; }
+.map-visibility-check input:disabled { opacity: .3; cursor: not-allowed; }
 .empty-state { min-height: 100px; display: grid; place-content: center; justify-items: center; gap: 8px; color: var(--muted); font-size: 11px; }
 
 @media (max-width: 980px) {
@@ -153,8 +165,11 @@ h1, h2, h3, p { margin: 0; letter-spacing: 0; }
   .thumbnail-strip { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .charts-grid { grid-template-columns: 1fr; }
   .chart-wrap { height: 150px; }
-  .timeline-item { grid-template-columns: 25px 45px minmax(0, 1fr); }
-  .timeline-item img { width: 45px; }
+  .map-date-filter { grid-template-columns: minmax(0, 1fr) auto; }
+  .show-all-button { width: 36px; padding: 0; justify-content: center; font-size: 0; }
+  .timeline-item { grid-template-columns: minmax(0, 1fr) 36px; }
+  .timeline-select { grid-template-columns: 25px 45px minmax(0, 1fr); }
+  .timeline-select img { width: 45px; }
   .timeline-gear { display: none; }
   .photo-viewer { grid-template-rows: 108px minmax(0, 1fr); }
   .viewer-topbar { align-items: flex-start; flex-wrap: wrap; gap: 6px; padding: 10px 12px; }
