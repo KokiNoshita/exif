@@ -17,7 +17,7 @@
 
 html, body { margin: 0; min-height: 100%; background: var(--paper); color: var(--ink); }
 body { font-family: var(--font-geist-sans), "Hiragino Sans", "Yu Gothic", sans-serif; }
-button, input { font: inherit; }
+button, input, select { font: inherit; }
 button { color: inherit; }
 
 .app-shell { height: 100vh; min-height: 680px; display: flex; flex-direction: column; overflow: hidden; background: var(--paper); }
@@ -34,6 +34,11 @@ button { color: inherit; }
 .workspace { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 480px; }
 .map-region { position: relative; min-width: 0; background: #dce8e3; }
 .travel-map { width: 100%; height: 100%; background: #dce8e3; }
+.travel-map.is-area-selecting { cursor: crosshair; }
+.travel-map.is-area-selecting .leaflet-marker-pane { pointer-events: none; }
+.map-area-select-button { position: absolute; top: 88px; left: 10px; z-index: 1000; height: 36px; display: flex; align-items: center; gap: 6px; padding: 0 10px; border: 1px solid rgba(23,32,29,.18); color: var(--green-dark); background: rgba(255,255,255,.97); border-radius: 5px; box-shadow: 0 3px 12px rgba(18,36,31,.14); font-size: 10px; font-weight: 700; cursor: pointer; }
+.map-area-select-button:hover { border-color: var(--green); background: #f1f8f6; }
+.map-area-select-button.is-active { border-color: #9d5c0e; color: white; background: #b86d13; }
 .leaflet-container { font-family: inherit; }
 .leaflet-control-zoom a { color: var(--ink); }
 .leaflet-control-layers { border: 1px solid rgba(23,32,29,.16) !important; border-radius: 5px !important; box-shadow: 0 6px 20px rgba(18,36,31,.14) !important; }
@@ -125,8 +130,8 @@ h1, h2, h3, p { margin: 0; letter-spacing: 0; }
 .map-date-filter { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; margin: -2px 0 10px; }
 .date-input-wrap { height: 36px; min-width: 0; display: flex; align-items: center; gap: 7px; padding: 0 9px; border: 1px solid var(--line); background: #f8faf8; border-radius: 4px; }
 .date-input-wrap svg { flex: 0 0 auto; color: var(--green); }
-.date-input-wrap input { width: 100%; min-width: 0; border: 0; outline: 0; color: var(--ink); background: transparent; font-size: 11px; }
-.date-input-wrap input:disabled { color: var(--muted); }
+.date-input-wrap select { width: 100%; min-width: 0; border: 0; outline: 0; color: var(--ink); background: transparent; font-size: 11px; cursor: pointer; }
+.date-input-wrap select:disabled { color: var(--muted); cursor: not-allowed; }
 .show-all-button { height: 36px; display: flex; align-items: center; gap: 6px; padding: 0 10px; border: 1px solid var(--line); color: var(--green-dark); background: white; border-radius: 4px; font-size: 10px; font-weight: 700; cursor: pointer; }
 .show-all-button:hover { border-color: var(--green); background: #f1f8f6; }
 .timeline-list { display: flex; flex-direction: column; }

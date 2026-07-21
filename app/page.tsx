@@ -218,6 +218,11 @@ function formatDateKey(value?: string) {
   return `${year}-${month}-${day}`;
 }
 
+function formatDateOption(dateKey: string) {
+  const [year, month, day] = dateKey.split("-").map(Number);
+  return `${year}年${month}月${day}日`;
+}
+
 function formatExposure(value: unknown) {
   if (typeof value !== "number" || value <= 0) return undefined;
   if (value < 1) return `1/${Math.round(1 / value)}`;
@@ -247,7 +252,16 @@ export default function Home() {
 
   const selected = photos.find((photo) => photo.id === selectedId) ?? photos[0];
   const viewerPhoto = photos.find((photo) => photo.id === viewerPhotoId);
-  const datedPhotoKeys = useMemo(() => photos.map((photo) => formatDateKey(photo.date)).filter((value): value is string => Boolean(value)).sort(), [photos]);
+  const mapDateOptions = useMemo(() => {
+    const counts = new Map<string, number>();
+    photos.forEach((photo) => {
+      const dateKey = formatDateKey(photo.date);
+      if (dateKey) counts.set(dateKey, (counts.get(dateKey) ?? 0) + 1);
+    });
+    return [...counts.entries()]
+      .sort(([left], [right]) => left.localeCompare(right))
+      .map(([value, count]) => ({ value, count, label: formatDateOption(value) }));
+  }, [photos]);
   const visibleLocationCount = photos.filter((photo) => photo.lat != null && photo.lng != null && visiblePhotoIds.has(photo.id)).length;
 
   const cameraData = useMemo(() => {
@@ -403,6 +417,12 @@ export default function Home() {
     setVisiblePhotoIds(new Set(photos.filter((photo) => photo.lat != null && photo.lng != null).map((photo) => photo.id)));
   }
 
+  function selectPhotosInArea(photoIds: string[]) {
+    setMapDate("");
+    setVisiblePhotoIds(new Set(photoIds));
+    setNotice(photoIds.length ? `範囲内の${photoIds.length}枚を地図に表示` : "選択範囲内に写真がありません");
+  }
+
   return (
     <main className="app-shell">
       <header className="topbar">
@@ -419,7 +439,7 @@ export default function Home() {
 
       <div className="workspace">
         <section className="map-region" aria-label="撮影ルート地図">
-          <TravelMap photos={photos} visiblePhotoIds={[...visiblePhotoIds]} selectedId={selectedId} onSelect={setSelectedId} onOpenPhoto={setViewerPhotoId} />
+          <TravelMap photos={photos} visiblePhotoIds={[...visiblePhotoIds]} selectedId={selectedId} onSelect={setSelectedId} onOpenPhoto={setViewerPhotoId} onAreaSelect={selectPhotosInArea} />
           <div className="map-summary">
             <span><MapPin size={15} /> {visibleLocationCount} locations</span>
             <span>{photos.length} photos</span>
@@ -510,15 +530,17 @@ export default function Home() {
             <div className="map-date-filter">
               <label className="date-input-wrap">
                 <CalendarDays size={15} />
-                <input
-                  type="date"
+                <select
                   value={mapDate}
-                  min={datedPhotoKeys[0]}
-                  max={datedPhotoKeys[datedPhotoKeys.length - 1]}
                   onChange={(event) => filterMapByDate(event.target.value)}
-                  disabled={!datedPhotoKeys.length}
+                  disabled={!mapDateOptions.length}
                   aria-label="地図に表示する撮影日"
-                />
+                >
+                  <option value="">撮影日を選択</option>
+                  {mapDateOptions.map((option) => (
+                    <option key={option.value} value={option.value}>{option.label}（{option.count}枚）</option>
+                  ))}
+                </select>
               </label>
               <button type="button" className="show-all-button" onClick={showAllPhotosOnMap} title="すべての写真を地図に表示">
                 <ListChecks size={15} /> すべて表示

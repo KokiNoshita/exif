@@ -1,8 +1,10 @@
 "use client";
 
-import { divIcon } from "leaflet";
-import { useEffect, useMemo, useState } from "react";
-import { LayersControl, MapContainer, Marker, Polyline, TileLayer, useMap, useMapEvents } from "react-leaflet";
+import { divIcon, latLngBounds } from "leaflet";
+import type { LatLng } from "leaflet";
+import { ScanSearch, X } from "lucide-react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { LayersControl, MapContainer, Marker, Polyline, Rectangle, TileLayer, useMap, useMapEvents } from "react-leaflet";
 
 export type PhotoRecord = {
   id: string;
@@ -27,6 +29,7 @@ type TravelMapProps = {
   selectedId: string;
   onSelect: (id: string) => void;
   onOpenPhoto: (id: string) => void;
+  onAreaSelect: (ids: string[]) => void;
 };
 
 type GeoPhoto = PhotoRecord & { lat: number; lng: number; sequence: number };
@@ -164,32 +167,105 @@ function NumberedLocationMarkers({ photos, selectedId, onSelect }: { photos: Geo
   });
 }
 
-export default function TravelMap({ photos, visiblePhotoIds, selectedId, onSelect, onOpenPhoto }: TravelMapProps) {
+function AreaSelection({ photos, onComplete, onCancel }: {
+  photos: GeoPhoto[];
+  onComplete: (ids: string[]) => void;
+  onCancel: () => void;
+}) {
+  const map = useMap();
+  const [start, setStart] = useState<LatLng | null>(null);
+  const [current, setCurrent] = useState<LatLng | null>(null);
+
+  useEffect(() => {
+    const container = map.getContainer();
+    map.dragging.disable();
+    map.boxZoom.disable();
+    map.doubleClickZoom.disable();
+    container.classList.add("is-area-selecting");
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") onCancel();
+    };
+    window.addEventListener("keydown", handleKeyDown);
+
+    return () => {
+      map.dragging.enable();
+      map.boxZoom.enable();
+      map.doubleClickZoom.enable();
+      container.classList.remove("is-area-selecting");
+      window.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [map, onCancel]);
+
+  useMapEvents({
+    mousedown: (event) => {
+      setStart(event.latlng);
+      setCurrent(event.latlng);
+    },
+    mousemove: (event) => {
+      if (start) setCurrent(event.latlng);
+    },
+    mouseup: (event) => {
+      if (!start) return;
+      const bounds = latLngBounds(start, event.latlng);
+      const selectedIds = photos
+        .filter((photo) => bounds.contains([photo.lat, photo.lng]))
+        .map((photo) => photo.id);
+      setStart(null);
+      setCurrent(null);
+      onComplete(selectedIds);
+    },
+  });
+
+  const bounds = start && current ? latLngBounds(start, current) : null;
+  return bounds ? <Rectangle bounds={bounds} pathOptions={{ color: "#b86d13", weight: 2, fillColor: "#e39735", fillOpacity: 0.16, dashArray: "6 5" }} /> : null;
+}
+
+export default function TravelMap({ photos, visiblePhotoIds, selectedId, onSelect, onOpenPhoto, onAreaSelect }: TravelMapProps) {
+  const [areaSelecting, setAreaSelecting] = useState(false);
   const visibleSet = new Set(visiblePhotoIds);
-  const geoPhotos: GeoPhoto[] = photos.flatMap((photo, index) => photo.lat != null && photo.lng != null && visibleSet.has(photo.id) ? [{ ...photo, lat: photo.lat, lng: photo.lng, sequence: index + 1 }] : []);
+  const allGeoPhotos: GeoPhoto[] = photos.flatMap((photo, index) => photo.lat != null && photo.lng != null ? [{ ...photo, lat: photo.lat, lng: photo.lng, sequence: index + 1 }] : []);
+  const geoPhotos = areaSelecting ? allGeoPhotos : allGeoPhotos.filter((photo) => visibleSet.has(photo.id));
   const route = geoPhotos.map((photo) => [photo.lat, photo.lng] as [number, number]);
+  const cancelAreaSelection = useCallback(() => setAreaSelecting(false), []);
+  const completeAreaSelection = useCallback((ids: string[]) => {
+    setAreaSelecting(false);
+    onAreaSelect(ids);
+  }, [onAreaSelect]);
 
   return (
-    <MapContainer center={[32.4, 132.2]} zoom={5} zoomControl attributionControl className="travel-map">
-      <LayersControl position="topright">
-        <LayersControl.BaseLayer checked name="標準地図">
-          <TileLayer
-            attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
-            url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
-          />
-        </LayersControl.BaseLayer>
-        <LayersControl.BaseLayer name="衛星写真">
-          <TileLayer
-            attribution='Tiles &copy; Esri &mdash; Source: Esri, Maxar, Earthstar Geographics'
-            url="https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"
-            maxZoom={19}
-          />
-        </LayersControl.BaseLayer>
-      </LayersControl>
-      <MapFitter photos={photos} selectedId={selectedId} />
-      {route.length > 1 && <Polyline positions={route} pathOptions={{ color: "#276d75", weight: 2.5, opacity: 0.75, dashArray: "7 7" }} />}
-      <ClusteredPhotoMarkers photos={geoPhotos} selectedId={selectedId} onSelect={onSelect} onOpenPhoto={onOpenPhoto} />
-      <NumberedLocationMarkers photos={geoPhotos} selectedId={selectedId} onSelect={onSelect} />
-    </MapContainer>
+    <>
+      <MapContainer center={[32.4, 132.2]} zoom={5} zoomControl attributionControl className="travel-map">
+        <LayersControl position="topright">
+          <LayersControl.BaseLayer checked name="標準地図">
+            <TileLayer
+              attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
+              url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+            />
+          </LayersControl.BaseLayer>
+          <LayersControl.BaseLayer name="衛星写真">
+            <TileLayer
+              attribution='Tiles &copy; Esri &mdash; Source: Esri, Maxar, Earthstar Geographics'
+              url="https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"
+              maxZoom={19}
+            />
+          </LayersControl.BaseLayer>
+        </LayersControl>
+        <MapFitter photos={geoPhotos} selectedId={selectedId} />
+        {areaSelecting && <AreaSelection photos={allGeoPhotos} onComplete={completeAreaSelection} onCancel={cancelAreaSelection} />}
+        {route.length > 1 && <Polyline positions={route} pathOptions={{ color: "#276d75", weight: 2.5, opacity: 0.75, dashArray: "7 7" }} />}
+        <ClusteredPhotoMarkers photos={geoPhotos} selectedId={selectedId} onSelect={onSelect} onOpenPhoto={onOpenPhoto} />
+        <NumberedLocationMarkers photos={geoPhotos} selectedId={selectedId} onSelect={onSelect} />
+      </MapContainer>
+      <button
+        type="button"
+        className={`map-area-select-button ${areaSelecting ? "is-active" : ""}`}
+        onClick={() => setAreaSelecting((current) => !current)}
+        title={areaSelecting ? "範囲選択を中止" : "ドラッグした範囲の写真だけを表示"}
+        aria-pressed={areaSelecting}
+      >
+        {areaSelecting ? <X size={15} /> : <ScanSearch size={15} />}
+        <span>{areaSelecting ? "選択を中止" : "範囲選択"}</span>
+      </button>
+    </>
   );
 }
