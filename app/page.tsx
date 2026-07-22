@@ -4,13 +4,13 @@ import dynamic from "next/dynamic";
 import { ChangeEvent, DragEvent, useMemo, useRef, useState } from "react";
 import {
   Aperture,
+  Archive,
   CalendarDays,
   Camera,
   CheckCircle2,
   CircleAlert,
   CircleCheck,
   FileSearch,
-  FolderOpen,
   ImagePlus,
   Images,
   Info,
@@ -162,6 +162,15 @@ function isImageFile(file: File) {
   return file.type.startsWith("image/") || /\.(?:jpe?g|heic|heif|tiff?|png)$/i.test(file.name);
 }
 
+function getImageMimeType(name: string) {
+  const extension = name.split(".").pop()?.toLowerCase();
+  if (extension === "jpg" || extension === "jpeg") return "image/jpeg";
+  if (extension === "heic" || extension === "heif") return `image/${extension}`;
+  if (extension === "tif" || extension === "tiff") return "image/tiff";
+  if (extension === "png") return "image/png";
+  return "application/octet-stream";
+}
+
 function isValidCoordinatePair(lat: unknown, lng: unknown): lat is number {
   return typeof lat === "number"
     && Number.isFinite(lat)
@@ -306,7 +315,7 @@ export default function Home() {
   const [importDiagnostics, setImportDiagnostics] = useState<ImportDiagnostic[]>([]);
   const [importPlatform, setImportPlatform] = useState<ImportPlatform>("other");
   const inputRef = useRef<HTMLInputElement>(null);
-  const originalFileInputRef = useRef<HTMLInputElement>(null);
+  const zipInputRef = useRef<HTMLInputElement>(null);
   const geocodeBatchRef = useRef(0);
 
   const selected = photos.find((photo) => photo.id === selectedId) ?? photos[0];
@@ -455,9 +464,41 @@ export default function Home() {
     event.target.value = "";
   }
 
-  function handleOriginalFileInput(event: ChangeEvent<HTMLInputElement>) {
-    if (event.target.files) void parseFiles(event.target.files);
+  async function handleZipInput(event: ChangeEvent<HTMLInputElement>) {
+    const archiveFile = event.target.files?.[0];
     event.target.value = "";
+    if (!archiveFile) return;
+
+    setIsParsing(true);
+    setNotice("ZIP内の元画像を展開中…");
+    try {
+      const { unzip } = await import("fflate");
+      const archiveBytes = new Uint8Array(await archiveFile.arrayBuffer());
+      const archive = await new Promise<Record<string, Uint8Array>>((resolve, reject) => {
+        unzip(archiveBytes, (error, entries) => {
+          if (error) reject(error);
+          else resolve(entries);
+        });
+      });
+      const imageFiles = Object.entries(archive)
+        .filter(([name]) => /\.(?:jpe?g|heic|heif|tiff?|png)$/i.test(name) && !name.startsWith("__MACOSX/"))
+        .map(([name, bytes], index) => {
+          const fileName = name.split("/").pop() || `photo-${index + 1}.jpg`;
+          return new File([new Uint8Array(bytes).buffer], fileName, {
+            type: getImageMimeType(fileName),
+            lastModified: archiveFile.lastModified,
+          });
+        });
+      if (!imageFiles.length) {
+        setNotice("ZIP内に対応する画像がありません");
+        setIsParsing(false);
+        return;
+      }
+      await parseFiles(imageFiles);
+    } catch {
+      setNotice("ZIPを展開できませんでした");
+      setIsParsing(false);
+    }
   }
 
   function handleDrop(event: DragEvent<HTMLDivElement>) {
@@ -565,7 +606,7 @@ export default function Home() {
               onDrop={handleDrop}
             >
               <input ref={inputRef} type="file" accept="image/jpeg,image/tiff,image/heic,image/heif,image/png" multiple onChange={handleInput} />
-              <input ref={originalFileInputRef} className="original-file-input" type="file" multiple onChange={handleOriginalFileInput} />
+              <input ref={zipInputRef} className="original-file-input" type="file" accept="application/zip,.zip" onChange={handleZipInput} />
               <ImagePlus size={22} />
               <div><strong>{isParsing ? "解析しています…" : "画像をドロップ"}</strong><span>JPEG / TIFF / HEIC</span></div>
               <button type="button" className="primary-button" onClick={() => inputRef.current?.click()} disabled={isParsing}>
@@ -585,7 +626,7 @@ export default function Home() {
                   <>
                     <p>
                       {importPlatform === "android"
-                        ? "写真本体にGPSがありません。Androidの写真ピッカーによる秘匿、カメラの位置タグOFF、編集時の削除が考えられます。"
+                        ? "Androidの画像選択経路でGPSが秘匿された可能性があります。ZIP内の元画像ならExifを保持したまま読み込めます。"
                         : "GPSタグがない、値が不正、またはExifを解析できない写真があります。"}
                     </p>
                     <div className="diagnostic-list">
@@ -599,8 +640,8 @@ export default function Home() {
                       {problemDiagnostics.length > 4 && <span className="diagnostic-more">ほか{problemDiagnostics.length - 4}枚</span>}
                     </div>
                     {importPlatform === "android" && (
-                      <button type="button" className="original-file-button" onClick={() => originalFileInputRef.current?.click()} disabled={isParsing}>
-                        <FolderOpen size={15} /> ファイルから元画像を選択
+                      <button type="button" className="original-file-button" onClick={() => zipInputRef.current?.click()} disabled={isParsing} title="元画像をまとめたZIPを選択">
+                        <Archive size={15} /> ZIPから元画像を読み込む
                       </button>
                     )}
                   </>
