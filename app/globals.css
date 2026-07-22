@@ -133,6 +133,27 @@ h1, h2, h3, p { margin: 0; letter-spacing: 0; }
 .primary-button { margin-left: auto; height: 35px; display: flex; align-items: center; gap: 6px; padding: 0 12px; border: 0; color: white; background: var(--green); border-radius: 4px; font-weight: 700; font-size: 11px; cursor: pointer; }
 .primary-button:hover { background: var(--green-dark); }
 .primary-button:disabled { opacity: .6; cursor: wait; }
+.original-file-input { display: none; }
+.import-diagnostic { margin-top: 10px; padding: 11px; border: 1px solid #b8d5ce; background: #f0f8f5; border-radius: 5px; }
+.import-diagnostic.has-problems { border-color: #e3c492; background: #fff8ec; }
+.diagnostic-heading { display: flex; align-items: center; gap: 8px; color: var(--green-dark); }
+.has-problems .diagnostic-heading { color: #8a540f; }
+.diagnostic-heading > div { min-width: 0; display: flex; flex: 1; align-items: center; }
+.diagnostic-heading strong { font-size: 11px; }
+.diagnostic-heading span { margin-left: auto; font: 700 9px var(--font-geist-mono); }
+.import-diagnostic > p { margin-top: 8px; color: #6c4c22; font-size: 9px; line-height: 1.55; }
+.diagnostic-list { display: flex; flex-direction: column; margin-top: 8px; border-top: 1px solid rgba(138,84,15,.14); }
+.diagnostic-item { min-width: 0; min-height: 39px; display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; align-items: center; gap: 6px; border-bottom: 1px solid rgba(138,84,15,.11); }
+.diagnostic-item > svg { color: #9a6a2d; }
+.diagnostic-item > span { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.diagnostic-item strong, .diagnostic-item small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.diagnostic-item strong { font-size: 9px; }
+.diagnostic-item small { color: #86745e; font-size: 8px; }
+.diagnostic-item b { color: #8a540f; font-size: 8px; white-space: nowrap; }
+.diagnostic-more { display: block; padding-top: 6px; color: #86745e; font-size: 8px; }
+.original-file-button { width: 100%; height: 34px; display: flex; align-items: center; justify-content: center; gap: 6px; margin-top: 9px; border: 1px solid #c88a38; color: #75450d; background: white; border-radius: 4px; font-size: 9px; font-weight: 700; cursor: pointer; }
+.original-file-button:hover { color: white; background: #a96818; }
+.original-file-button:disabled { opacity: .5; cursor: wait; }
 
 .thumbnail-strip { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
 .thumbnail { position: relative; aspect-ratio: 1.35; padding: 0; overflow: hidden; border: 2px solid transparent; background: #e7ece9; border-radius: 4px; cursor: pointer; }

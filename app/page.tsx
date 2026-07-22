@@ -7,6 +7,10 @@ import {
   CalendarDays,
   Camera,
   CheckCircle2,
+  CircleAlert,
+  CircleCheck,
+  FileSearch,
+  FolderOpen,
   ImagePlus,
   Images,
   Info,
@@ -136,7 +140,40 @@ type ExifMetadata = {
   FNumber?: number;
   ExposureTime?: number;
   ISO?: number;
+  GPSLatitude?: unknown;
+  GPSLongitude?: unknown;
+  errors?: string[];
 };
+
+type ImportDiagnosticStatus = "mapped" | "gps-missing" | "gps-invalid" | "parse-error";
+
+type ImportDiagnostic = {
+  id: string;
+  name: string;
+  status: ImportDiagnosticStatus;
+  hasExif: boolean;
+  type: string;
+  size: number;
+};
+
+type ImportPlatform = "android" | "ios" | "other";
+
+function isImageFile(file: File) {
+  return file.type.startsWith("image/") || /\.(?:jpe?g|heic|heif|tiff?|png)$/i.test(file.name);
+}
+
+function isValidCoordinatePair(lat: unknown, lng: unknown): lat is number {
+  return typeof lat === "number"
+    && Number.isFinite(lat)
+    && typeof lng === "number"
+    && Number.isFinite(lng)
+    && Math.abs(lat) <= 90
+    && Math.abs(lng) <= 180;
+}
+
+function formatFileSize(size: number) {
+  return size >= 1024 * 1024 ? `${(size / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(size / 1024))} KB`;
+}
 
 function coordinateKey(lat: number, lng: number) {
   return `${lat.toFixed(4)},${lng.toFixed(4)}`;
@@ -266,7 +303,10 @@ export default function Home() {
   const [visiblePhotoIds, setVisiblePhotoIds] = useState<Set<string>>(() => new Set(samplePhotos.map((photo) => photo.id)));
   const [mapDate, setMapDate] = useState("");
   const [isAlbumOpen, setIsAlbumOpen] = useState(false);
+  const [importDiagnostics, setImportDiagnostics] = useState<ImportDiagnostic[]>([]);
+  const [importPlatform, setImportPlatform] = useState<ImportPlatform>("other");
   const inputRef = useRef<HTMLInputElement>(null);
+  const originalFileInputRef = useRef<HTMLInputElement>(null);
   const geocodeBatchRef = useRef(0);
 
   const selected = photos.find((photo) => photo.id === selectedId) ?? photos[0];
@@ -283,6 +323,8 @@ export default function Home() {
   }, [photos]);
   const visibleLocationCount = photos.filter((photo) => photo.lat != null && photo.lng != null && visiblePhotoIds.has(photo.id)).length;
   const albumPhotos = photos.filter((photo) => visiblePhotoIds.has(photo.id));
+  const mappedDiagnosticCount = importDiagnostics.filter((item) => item.status === "mapped").length;
+  const problemDiagnostics = importDiagnostics.filter((item) => item.status !== "mapped");
 
   const cameraData = useMemo(() => {
     const counts = new Map<string, number>();
@@ -314,7 +356,7 @@ export default function Home() {
   }
 
   async function parseFiles(fileList: FileList | File[]) {
-    const files = Array.from(fileList).filter((file) => file.type.startsWith("image/"));
+    const files = Array.from(fileList).filter(isImageFile);
     if (!files.length) {
       setNotice("画像ファイルを選択してください");
       return;
@@ -326,8 +368,9 @@ export default function Home() {
     setNotice(`${files.length}枚の撮影情報を解析中…`);
     try {
       const exifr = await import("exifr");
-      const records = await Promise.all(files.map(async (file, index): Promise<PhotoRecord> => {
+      const parsedFiles = await Promise.all(files.map(async (file, index): Promise<{ record: PhotoRecord; diagnostic: ImportDiagnostic }> => {
         let meta: ExifMetadata = {};
+        let parseFailed = false;
         try {
           meta = await exifr.parse(file, {
             gps: true,
@@ -338,14 +381,39 @@ export default function Home() {
           }) as ExifMetadata ?? {};
         } catch {
           meta = {};
+          parseFailed = true;
         }
         const dateValue = meta.DateTimeOriginal ?? meta.CreateDate ?? meta.ModifyDate;
         const date = dateValue instanceof Date ? dateValue.toISOString() : undefined;
-        const lat = typeof meta.latitude === "number" ? meta.latitude : undefined;
-        const lng = typeof meta.longitude === "number" ? meta.longitude : undefined;
+        let lat: number | undefined;
+        let lng: number | undefined;
+        if (isValidCoordinatePair(meta.latitude, meta.longitude)) {
+          lat = meta.latitude;
+          lng = meta.longitude as number;
+        } else {
+          try {
+            const gps = await exifr.gps(file);
+            if (isValidCoordinatePair(gps?.latitude, gps?.longitude)) {
+              lat = gps.latitude;
+              lng = gps.longitude;
+            }
+          } catch {
+            // The full parser result below still identifies the most useful diagnostic state.
+          }
+        }
         const model = [meta.Make, meta.Model].filter(Boolean).join(" ").replace(/\s+/g, " ").trim();
-        return {
-          id: `${file.name}-${file.lastModified}-${index}`,
+        const id = `${file.name}-${file.lastModified}-${index}`;
+        const hasExif = Boolean(dateValue || meta.Make || meta.Model || meta.FocalLength || meta.FNumber || meta.ISO);
+        const hasGpsTags = meta.GPSLatitude != null || meta.GPSLongitude != null;
+        const status: ImportDiagnosticStatus = lat != null && lng != null
+          ? "mapped"
+          : parseFailed || Boolean(meta.errors?.length)
+            ? "parse-error"
+            : hasGpsTags
+              ? "gps-invalid"
+              : "gps-missing";
+        const record: PhotoRecord = {
+          id,
           name: file.name,
           url: URL.createObjectURL(file),
           date,
@@ -360,7 +428,14 @@ export default function Home() {
           shutter: formatExposure(meta.ExposureTime),
           iso: typeof meta.ISO === "number" ? meta.ISO : undefined,
         };
+        return {
+          record,
+          diagnostic: { id, name: file.name, status, hasExif, type: file.type || "形式不明", size: file.size },
+        };
       }));
+      const records = parsedFiles.map((item) => item.record);
+      setImportDiagnostics(parsedFiles.map((item) => item.diagnostic));
+      setImportPlatform(/Android/i.test(navigator.userAgent) ? "android" : /iPad|iPhone|iPod/i.test(navigator.userAgent) ? "ios" : "other");
       const sortedRecords = records.sort((a, b) => (a.date ?? "").localeCompare(b.date ?? ""));
       setPhotos(sortedRecords);
       setSelectedId(sortedRecords[0].id);
@@ -376,6 +451,11 @@ export default function Home() {
   }
 
   function handleInput(event: ChangeEvent<HTMLInputElement>) {
+    if (event.target.files) void parseFiles(event.target.files);
+    event.target.value = "";
+  }
+
+  function handleOriginalFileInput(event: ChangeEvent<HTMLInputElement>) {
     if (event.target.files) void parseFiles(event.target.files);
     event.target.value = "";
   }
@@ -396,6 +476,7 @@ export default function Home() {
       nextIds.delete(id);
       return nextIds;
     });
+    setImportDiagnostics((current) => current.filter((item) => item.id !== id));
     setNotice(`${next.length}枚を表示中`);
   }
 
@@ -409,6 +490,7 @@ export default function Home() {
     setViewerPhotoId(null);
     setVisiblePhotoIds(new Set(samplePhotos.map((photo) => photo.id)));
     setMapDate("");
+    setImportDiagnostics([]);
     setNotice("サンプル旅程を表示中");
   }
 
@@ -482,13 +564,49 @@ export default function Home() {
               onDragLeave={() => setIsDragging(false)}
               onDrop={handleDrop}
             >
-              <input ref={inputRef} type="file" accept="image/jpeg,image/tiff,image/heic,image/png" multiple onChange={handleInput} />
+              <input ref={inputRef} type="file" accept="image/jpeg,image/tiff,image/heic,image/heif,image/png" multiple onChange={handleInput} />
+              <input ref={originalFileInputRef} className="original-file-input" type="file" multiple onChange={handleOriginalFileInput} />
               <ImagePlus size={22} />
               <div><strong>{isParsing ? "解析しています…" : "画像をドロップ"}</strong><span>JPEG / TIFF / HEIC</span></div>
               <button type="button" className="primary-button" onClick={() => inputRef.current?.click()} disabled={isParsing}>
                 <Upload size={16} /> 選択
               </button>
             </div>
+            {importDiagnostics.length > 0 && (
+              <div className={`import-diagnostic ${problemDiagnostics.length ? "has-problems" : "is-success"}`} role="status" aria-live="polite">
+                <div className="diagnostic-heading">
+                  {problemDiagnostics.length ? <CircleAlert size={17} /> : <CircleCheck size={17} />}
+                  <div>
+                    <strong>位置情報診断</strong>
+                    <span>GPS {mappedDiagnosticCount}/{importDiagnostics.length}枚</span>
+                  </div>
+                </div>
+                {problemDiagnostics.length > 0 && (
+                  <>
+                    <p>
+                      {importPlatform === "android"
+                        ? "写真本体にGPSがありません。Androidの写真ピッカーによる秘匿、カメラの位置タグOFF、編集時の削除が考えられます。"
+                        : "GPSタグがない、値が不正、またはExifを解析できない写真があります。"}
+                    </p>
+                    <div className="diagnostic-list">
+                      {problemDiagnostics.slice(0, 4).map((item) => (
+                        <div key={item.id} className="diagnostic-item">
+                          <FileSearch size={14} />
+                          <span><strong>{item.name}</strong><small>{item.type} · {formatFileSize(item.size)}</small></span>
+                          <b>{item.status === "gps-missing" ? (item.hasExif ? "GPSタグなし" : "Exifなし") : item.status === "gps-invalid" ? "GPS値不正" : "解析失敗"}</b>
+                        </div>
+                      ))}
+                      {problemDiagnostics.length > 4 && <span className="diagnostic-more">ほか{problemDiagnostics.length - 4}枚</span>}
+                    </div>
+                    {importPlatform === "android" && (
+                      <button type="button" className="original-file-button" onClick={() => originalFileInputRef.current?.click()} disabled={isParsing}>
+                        <FolderOpen size={15} /> ファイルから元画像を選択
+                      </button>
+                    )}
+                  </>
+                )}
+              </div>
+            )}
           </section>
 
           <section className="panel-section gallery-section">
