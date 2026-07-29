@@ -3,7 +3,7 @@
 import { divIcon, latLngBounds } from "leaflet";
 import type { LatLng } from "leaflet";
 import { ScanSearch, X } from "lucide-react";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { LayersControl, MapContainer, Marker, Polyline, Rectangle, TileLayer, useMap, useMapEvents } from "react-leaflet";
 
 export type PhotoRecord = {
@@ -72,14 +72,14 @@ function MapFitter({ photos, selectedId }: Pick<TravelMapProps, "photos" | "sele
 
 function ClusteredPhotoMarkers({ photos, selectedId, onSelect, onOpenPhoto }: { photos: GeoPhoto[] } & Pick<TravelMapProps, "selectedId" | "onSelect" | "onOpenPhoto">) {
   const map = useMap();
-  const [viewRevision, setViewRevision] = useState(0);
+  const [, setViewRevision] = useState(0);
 
   useMapEvents({
     zoomend: () => setViewRevision((value) => value + 1),
     moveend: () => setViewRevision((value) => value + 1),
   });
 
-  const clusters = useMemo(() => {
+  const clusters = (() => {
     const zoom = map.getZoom();
     const threshold = zoom <= 5 ? 190 : zoom <= 7 ? 165 : zoom <= 9 ? 140 : 112;
     const nextClusters: PhotoCluster[] = [];
@@ -98,7 +98,7 @@ function ClusteredPhotoMarkers({ photos, selectedId, onSelect, onOpenPhoto }: { 
     });
 
     return nextClusters;
-  }, [map, photos, viewRevision]);
+  })();
 
   return clusters.map((cluster) => {
     const representative = cluster.photos.find((photo) => photo.id === selectedId) ?? cluster.photos[0];

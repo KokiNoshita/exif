@@ -1,12 +1,12 @@
-# vinext-starter
+# EXIF JOURNEY
 
-A clean full-stack starter running on
-[vinext](https://github.com/cloudflare/vinext), with optional Cloudflare D1 and
-Drizzle support.
+写真のEXIF情報から、旅のルート、タイムライン、アルバム、スライドショーを
+ブラウザ上で作成するNext.jsアプリです。
 
 ## Prerequisites
 
-- Node.js `>=22.13.0`
+- Node.js `22.x`
+- npm `10.x`
 
 ## Quick Start
 
@@ -16,16 +16,27 @@ npm run dev
 npm run build
 ```
 
-This starter does not use `wrangler.jsonc`.
+開発サーバーは `http://localhost:3000` で起動します。
 
-## Included Shape
+## Vercel
 
-- edit site code under `app/`
-- `.openai/hosting.json` declares optional Sites D1 and R2 bindings
-- `vite.config.ts` simulates declared bindings for local development
-- `db/schema.ts` starts intentionally empty
-- `examples/d1/` contains an optional D1 example surface
-- `drizzle.config.ts` supports local migration generation when needed
+1. このリポジトリをGitHubへpushします。
+2. Vercelで `Add New`、`Project`を開き、GitHubリポジトリをImportします。
+3. Framework Presetが `Next.js`、Root Directoryがリポジトリ直下であることを確認します。
+4. Build CommandとOutput Directoryは上書きせず、`Deploy`を実行します。
+
+環境変数や外部データベースは現在の機能には不要です。写真はサーバーへ
+アップロードされず、ブラウザ内で解析されます。
+
+## Sites Build
+
+既存のSites向けVinext構成も、以下のコマンドで引き続き利用できます。
+
+```bash
+npm run dev:sites
+npm run build:sites
+npm run start:sites
+```
 
 ## Workspace Auth Headers
 
@@ -88,11 +99,14 @@ actions tied to the current ChatGPT user. Leave public content anonymous.
 ## Useful Commands
 
 - `npm run dev`: start local development
-- `npm run build`: verify the vinext build output
-- `npm test`: build the starter and verify its rendered loading skeleton
+- `npm run build`: verify the Next.js production build
+- `npm test`: run ESLint and the Next.js production build
+- `npm run build:sites`: verify the existing Vinext/Sites build
 - `npm run db:generate`: generate Drizzle migrations after schema changes
 
 ## Learn More
 
+- [Next.js Documentation](https://nextjs.org/docs)
+- [Vercel Documentation](https://vercel.com/docs)
 - [vinext Documentation](https://github.com/cloudflare/vinext)
 - [Drizzle D1 Guide](https://orm.drizzle.team/docs/get-started/d1-new)
