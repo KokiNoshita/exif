@@ -11,6 +11,7 @@ import {
   CircleAlert,
   CircleCheck,
   FileSearch,
+  Film,
   ImagePlus,
   Images,
   Info,
@@ -25,6 +26,7 @@ import {
 import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip as ChartTooltip, XAxis, YAxis, Bar, BarChart } from "recharts";
 import PhotoViewer from "./PhotoViewer";
 import AlbumExporter from "./AlbumExporter";
+import VideoExporter from "./VideoExporter";
 import type { PhotoRecord } from "./TravelMap";
 
 const TravelMap = dynamic(() => import("./TravelMap"), {
@@ -312,6 +314,7 @@ export default function Home() {
   const [visiblePhotoIds, setVisiblePhotoIds] = useState<Set<string>>(() => new Set(samplePhotos.map((photo) => photo.id)));
   const [mapDate, setMapDate] = useState("");
   const [isAlbumOpen, setIsAlbumOpen] = useState(false);
+  const [isVideoOpen, setIsVideoOpen] = useState(false);
   const [importDiagnostics, setImportDiagnostics] = useState<ImportDiagnostic[]>([]);
   const [importPlatform, setImportPlatform] = useState<ImportPlatform>("other");
   const inputRef = useRef<HTMLInputElement>(null);
@@ -578,6 +581,9 @@ export default function Home() {
         <button className="album-open-button" type="button" onClick={() => setIsAlbumOpen(true)} disabled={!albumPhotos.length} title="選択中の写真でアルバムを作成">
           <PanelsTopLeft size={17} /> アルバム
         </button>
+        <button className="video-open-button" type="button" onClick={() => setIsVideoOpen(true)} disabled={!albumPhotos.length} title="選択中の写真で動画を作成">
+          <Film size={17} /> 動画
+        </button>
         <button className="icon-button" type="button" onClick={resetSamples} title="サンプルに戻す" aria-label="サンプルに戻す">
           <RefreshCcw size={18} />
         </button>
@@ -762,6 +768,7 @@ export default function Home() {
       </div>
       {viewerPhoto && <PhotoViewer photo={viewerPhoto} onClose={() => setViewerPhotoId(null)} />}
       {isAlbumOpen && <AlbumExporter photos={albumPhotos} onClose={() => setIsAlbumOpen(false)} />}
+      {isVideoOpen && <VideoExporter photos={albumPhotos} onClose={() => setIsVideoOpen(false)} />}
     </main>
   );
 }
