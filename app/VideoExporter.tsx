@@ -1,6 +1,6 @@
 "use client";
 
-import { Download, Film, Play, RotateCcw, X } from "lucide-react";
+import { Download, Film, Play, RotateCcw, Timer, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { PhotoRecord } from "./TravelMap";
 
@@ -16,7 +16,6 @@ type Scene = { camera: CameraState; photoIndex: number; locationProgress: number
 const VIDEO_WIDTH = 1280;
 const VIDEO_HEIGHT = 720;
 const MAP_WIDTH = 800;
-const HOLD_DURATION = 4000;
 const TRANSITION_DURATION = 2000;
 const LOCATION_ZOOM = 10;
 const TILE_SIZE = 256;
@@ -59,26 +58,26 @@ function distanceKm(left: GeoPhoto, right: GeoPhoto) {
 
 function transitionZoom(left: GeoPhoto, right: GeoPhoto) {
   const distance = Math.max(5, distanceKm(left, right));
-  const zoomDrop = 1.8 + Math.log2(distance / 20 + 1);
-  return clamp(LOCATION_ZOOM - zoomDrop, 2.4, 8.2);
+  const zoomDrop = 0.6 + Math.log2(distance / 50 + 1) * 0.5;
+  return clamp(LOCATION_ZOOM - zoomDrop, 5.5, 9.2);
 }
 
-function totalDuration(photos: GeoPhoto[]) {
-  return photos.length * HOLD_DURATION + Math.max(0, photos.length - 1) * TRANSITION_DURATION;
+function totalDuration(photos: GeoPhoto[], holdDuration: number) {
+  return photos.length * holdDuration + Math.max(0, photos.length - 1) * TRANSITION_DURATION;
 }
 
-function getScene(photos: GeoPhoto[], elapsed: number): Scene {
+function getScene(photos: GeoPhoto[], elapsed: number, holdDuration: number): Scene {
   let cursor = Math.max(0, elapsed);
   for (let index = 0; index < photos.length; index += 1) {
     const current = photos[index];
-    if (cursor <= HOLD_DURATION || index === photos.length - 1) {
+    if (cursor <= holdDuration || index === photos.length - 1) {
       return {
         camera: { lat: current.lat, lng: current.lng, zoom: LOCATION_ZOOM },
         photoIndex: index,
-        locationProgress: clamp(cursor / HOLD_DURATION, 0, 1),
+        locationProgress: clamp(cursor / holdDuration, 0, 1),
       };
     }
-    cursor -= HOLD_DURATION;
+    cursor -= holdDuration;
     const next = photos[index + 1];
     if (cursor <= TRANSITION_DURATION) {
       const progress = clamp(cursor / TRANSITION_DURATION, 0, 1);
@@ -284,12 +283,12 @@ function drawMap(context: CanvasRenderingContext2D, photos: GeoPhoto[], scene: S
   context.restore();
 }
 
-function drawFrame(canvas: HTMLCanvasElement, photos: GeoPhoto[], elapsed: number) {
+function drawFrame(canvas: HTMLCanvasElement, photos: GeoPhoto[], elapsed: number, holdDuration: number) {
   const context = canvas.getContext("2d");
   if (!context || !photos.length) return;
-  const scene = getScene(photos, elapsed);
+  const scene = getScene(photos, elapsed, holdDuration);
   const photo = photos[scene.photoIndex];
-  const duration = totalDuration(photos);
+  const duration = totalDuration(photos, holdDuration);
   const image = videoImageCache.get(photo.url);
   if (!videoImageCache.has(photo.url)) void loadImage(photo.url, videoImageCache, videoImageRequests);
 
@@ -354,6 +353,8 @@ export default function VideoExporter({ photos, onClose }: VideoExporterProps) {
   const [generatedUrl, setGeneratedUrl] = useState<string | null>(null);
   const [generatedExtension, setGeneratedExtension] = useState("webm");
   const [error, setError] = useState("");
+  const [holdSeconds, setHoldSeconds] = useState(4);
+  const holdDuration = holdSeconds * 1000;
 
   useEffect(() => {
     const previousOverflow = document.body.style.overflow;
@@ -374,25 +375,25 @@ export default function VideoExporter({ photos, onClose }: VideoExporterProps) {
     canvas.width = VIDEO_WIDTH;
     canvas.height = VIDEO_HEIGHT;
     let animationFrame = 0;
-    const previewDuration = totalDuration(geoPhotos);
+    const previewDuration = totalDuration(geoPhotos, holdDuration);
     const startedAt = performance.now();
     const render = (now: number) => {
-      if (!previewPausedRef.current) drawFrame(canvas, geoPhotos, (now - startedAt) % previewDuration);
+      if (!previewPausedRef.current) drawFrame(canvas, geoPhotos, (now - startedAt) % previewDuration, holdDuration);
       animationFrame = requestAnimationFrame(render);
     };
     animationFrame = requestAnimationFrame(render);
     return () => cancelAnimationFrame(animationFrame);
-  }, [geoPhotos]);
+  }, [geoPhotos, holdDuration]);
 
   useEffect(() => () => {
     if (generatedUrlRef.current) URL.revokeObjectURL(generatedUrlRef.current);
   }, []);
 
   async function preloadAssets() {
-    const duration = totalDuration(geoPhotos);
+    const duration = totalDuration(geoPhotos, holdDuration);
     const keys = new Set<string>();
     for (let elapsed = 0; elapsed <= duration; elapsed += 500) {
-      visibleTileKeys(getScene(geoPhotos, elapsed).camera).forEach((key) => keys.add(key));
+      visibleTileKeys(getScene(geoPhotos, elapsed, holdDuration).camera).forEach((key) => keys.add(key));
     }
     await Promise.all([
       ...geoPhotos.map((photo) => loadImage(photo.url, videoImageCache, videoImageRequests)),
@@ -404,7 +405,7 @@ export default function VideoExporter({ photos, onClose }: VideoExporterProps) {
     const canvas = canvasRef.current;
     const mimeType = getRecordingType();
     if (!canvas || !geoPhotos.length || !mimeType) {
-      setError("このブラウザは動画生成に対応していません");
+      setError("このブラウザはスライドショー生成に対応していません");
       return;
     }
 
@@ -433,12 +434,12 @@ export default function VideoExporter({ photos, onClose }: VideoExporterProps) {
       });
       recorder.start(1000);
 
-      const duration = totalDuration(geoPhotos);
+      const duration = totalDuration(geoPhotos, holdDuration);
       const startedAt = performance.now();
       await new Promise<void>((resolve) => {
         const render = (now: number) => {
           const elapsed = Math.min(duration, now - startedAt);
-          drawFrame(canvas, geoPhotos, elapsed);
+          drawFrame(canvas, geoPhotos, elapsed, holdDuration);
           setRecordingProgress(elapsed / duration);
           if (elapsed >= duration) resolve();
           else requestAnimationFrame(render);
@@ -454,7 +455,7 @@ export default function VideoExporter({ photos, onClose }: VideoExporterProps) {
       setGeneratedUrl(url);
       setGeneratedExtension(mimeType.startsWith("video/mp4") ? "mp4" : "webm");
     } catch {
-      setError("動画を生成できませんでした");
+      setError("スライドショーを生成できませんでした");
     } finally {
       stream?.getTracks().forEach((track) => track.stop());
       setIsPreparing(false);
@@ -463,26 +464,48 @@ export default function VideoExporter({ photos, onClose }: VideoExporterProps) {
     }
   }
 
-  const durationSeconds = Math.ceil(totalDuration(geoPhotos) / 1000);
+  function changeHoldSeconds(value: number) {
+    setHoldSeconds(clamp(value || 1, 1, 30));
+    setGeneratedUrl(null);
+    if (generatedUrlRef.current) URL.revokeObjectURL(generatedUrlRef.current);
+    generatedUrlRef.current = null;
+  }
+
+  const durationSeconds = Math.ceil(totalDuration(geoPhotos, holdDuration) / 1000);
 
   return (
-    <div className="video-exporter" role="dialog" aria-modal="true" aria-label="旅の動画を作成">
+    <div className="video-exporter" role="dialog" aria-modal="true" aria-label="旅のスライドショーを作成">
       <header className="video-toolbar">
-        <div className="video-heading"><Film size={19} /><strong>旅の動画</strong><span>{geoPhotos.length}地点 · 約{durationSeconds}秒</span></div>
+        <div className="video-heading"><Film size={19} /><strong>旅のスライドショー</strong><span>{geoPhotos.length}地点 · 約{durationSeconds}秒</span></div>
+        <label className="video-duration-control">
+          <Timer size={15} />
+          <span>表示時間</span>
+          <input
+            type="number"
+            min="1"
+            max="30"
+            step="1"
+            value={holdSeconds}
+            disabled={isPreparing || isRecording}
+            onChange={(event) => changeHoldSeconds(Number(event.target.value))}
+            aria-label="写真1枚あたりの表示時間"
+          />
+          <span>秒</span>
+        </label>
         <div className="video-status" role="status">
           {isPreparing ? "地図を準備中" : isRecording ? `録画中 ${Math.round(recordingProgress * 100)}%` : generatedUrl ? "生成完了" : error}
         </div>
         {generatedUrl ? (
-          <a className="video-download-button" href={generatedUrl} download={`exif-journey.${generatedExtension}`}><Download size={17} /> 動画を保存</a>
+          <a className="video-download-button" href={generatedUrl} download={`exif-journey-slideshow.${generatedExtension}`}><Download size={17} /> スライドショーを保存</a>
         ) : (
           <button type="button" className="video-generate-button" onClick={generateVideo} disabled={isPreparing || isRecording || geoPhotos.length === 0}>
-            {isRecording ? <RotateCcw size={17} /> : <Play size={17} />} {isPreparing ? "準備中" : isRecording ? "生成中" : "動画を生成"}
+            {isRecording ? <RotateCcw size={17} /> : <Play size={17} />} {isPreparing ? "準備中" : isRecording ? "生成中" : "スライドショーを保存"}
           </button>
         )}
         <button type="button" className="video-close-button" onClick={onClose} disabled={isRecording} title="閉じる" aria-label="閉じる"><X size={20} /></button>
       </header>
       <div className="video-stage">
-        <canvas ref={canvasRef} aria-label="動画プレビュー" />
+        <canvas ref={canvasRef} aria-label="スライドショーのプレビュー" />
         {isRecording && <div className="video-recording-progress"><i style={{ width: `${recordingProgress * 100}%` }} /></div>}
       </div>
     </div>

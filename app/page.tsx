@@ -581,8 +581,8 @@ export default function Home() {
         <button className="album-open-button" type="button" onClick={() => setIsAlbumOpen(true)} disabled={!albumPhotos.length} title="選択中の写真でアルバムを作成">
           <PanelsTopLeft size={17} /> アルバム
         </button>
-        <button className="video-open-button" type="button" onClick={() => setIsVideoOpen(true)} disabled={!albumPhotos.length} title="選択中の写真で動画を作成">
-          <Film size={17} /> 動画
+        <button className="video-open-button" type="button" onClick={() => setIsVideoOpen(true)} disabled={!albumPhotos.length} title="選択中の写真でスライドショーを作成">
+          <Film size={17} /> スライドショー
         </button>
         <button className="icon-button" type="button" onClick={resetSamples} title="サンプルに戻す" aria-label="サンプルに戻す">
           <RefreshCcw size={18} />

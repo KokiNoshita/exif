@@ -102,6 +102,11 @@ button { color: inherit; }
 .video-heading svg { color: #79a9d2; }
 .video-heading strong { font-size: 13px; }
 .video-heading span { color: #aeb9b5; font-size: 9px; }
+.video-duration-control { height: 34px; display: flex; align-items: center; gap: 6px; padding: 0 8px; border: 1px solid rgba(255,255,255,.16); color: #c7d2ce; background: #202b27; border-radius: 4px; font-size: 9px; white-space: nowrap; }
+.video-duration-control svg { color: #79a9d2; }
+.video-duration-control input { width: 42px; height: 24px; padding: 0 4px; border: 1px solid rgba(255,255,255,.18); outline: 0; color: white; background: #111816; border-radius: 3px; font: 600 10px var(--font-geist-mono); text-align: center; }
+.video-duration-control input:focus { border-color: #79a9d2; }
+.video-duration-control input:disabled { opacity: .5; }
 .video-status { margin-left: auto; color: #9bb8ad; font-size: 9px; }
 .video-generate-button, .video-download-button { height: 36px; display: flex; align-items: center; gap: 7px; padding: 0 13px; border: 0; color: white; background: #3d72a4; border-radius: 4px; font-size: 10px; font-weight: 700; text-decoration: none; cursor: pointer; }
 .video-generate-button:hover, .video-download-button:hover { background: #2f618d; }
@@ -262,11 +267,12 @@ h1, h2, h3, p { margin: 0; letter-spacing: 0; }
   .album-export-status { order: 5; margin-left: auto; }
   .album-download-button { order: 6; }
   .album-stage { padding: 16px; }
-  .video-exporter { grid-template-rows: 112px minmax(0, 1fr); }
+  .video-exporter { grid-template-rows: 150px minmax(0, 1fr); }
   .video-toolbar { align-content: center; flex-wrap: wrap; gap: 7px; padding: 10px 12px; }
   .video-heading { width: calc(100% - 43px); }
-  .video-status { order: 3; margin-left: 0; }
-  .video-generate-button, .video-download-button { order: 4; margin-left: auto; }
+  .video-duration-control { order: 3; }
+  .video-status { order: 4; margin-left: auto; }
+  .video-generate-button, .video-download-button { order: 5; margin-left: auto; }
   .video-close-button { order: 2; }
   .video-stage { padding: 10px; }
 }
